@@ -1,0 +1,753 @@
+import { Hono } from "hono";
+import { ensureDatabaseInitialized, normalizePairEdge } from "./db/seed";
+import { authMiddleware, mapUserRow, type AuthVariables } from "./middleware/auth";
+import { computeNextDueAt } from "../src/shared/scheduling";
+import type {
+  Chore,
+  CompleteChoresInput,
+  CompletionAttribution,
+  CompletionRecord,
+  CreateChoreInput,
+  FrequencyUnit,
+  HouseholdUser,
+  UpdateChoreInput,
+} from "../src/shared/types";
+
+interface ChoreRow {
+  id: string;
+  name: string;
+  description: string;
+  duration_minutes: number;
+  is_full_day: number;
+  frequency_value: number;
+  frequency_unit: FrequencyUnit;
+  last_completed_at: string | null;
+  last_completed_by_user_id: string | null;
+  last_completed_by_both: number;
+  next_due_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface PairingRow {
+  chore_a_id: string;
+  chore_b_id: string;
+}
+
+interface UserRow {
+  id: string;
+  email: string;
+  display_name: string;
+  avatar_color: string;
+  name_confirmed: number;
+  created_at: string;
+}
+
+const VALID_UNITS = new Set<FrequencyUnit>(["days", "weeks", "months", "years"]);
+
+function isValidFrequencyUnit(val: unknown): val is FrequencyUnit {
+  return typeof val === "string" && VALID_UNITS.has(val as FrequencyUnit);
+}
+
+async function loadAllChoresWithPairings(db: D1Database): Promise<Chore[]> {
+  const [choreRes, pairRes] = await Promise.all([
+    db
+      .prepare(
+        `SELECT id, name, description, duration_minutes, is_full_day,
+                frequency_value, frequency_unit, last_completed_at,
+                last_completed_by_user_id, last_completed_by_both,
+                next_due_at, created_at, updated_at
+         FROM chores
+         ORDER BY name COLLATE NOCASE ASC`,
+      )
+      .all<ChoreRow>(),
+    db
+      .prepare("SELECT chore_a_id, chore_b_id FROM chore_pairings")
+      .all<PairingRow>(),
+  ]);
+
+  const pairingsMap = new Map<string, string[]>();
+  for (const edge of pairRes.results ?? []) {
+    const listA = pairingsMap.get(edge.chore_a_id) ?? [];
+    listA.push(edge.chore_b_id);
+    pairingsMap.set(edge.chore_a_id, listA);
+
+    const listB = pairingsMap.get(edge.chore_b_id) ?? [];
+    listB.push(edge.chore_a_id);
+    pairingsMap.set(edge.chore_b_id, listB);
+  }
+
+  return (choreRes.results ?? []).map((row) => ({
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    durationMinutes: row.duration_minutes,
+    isFullDay: row.is_full_day === 1,
+    frequencyValue: row.frequency_value,
+    frequencyUnit: row.frequency_unit,
+    lastCompletedAt: row.last_completed_at,
+    lastCompletedByUserId: row.last_completed_by_user_id,
+    lastCompletedByBoth: row.last_completed_by_both === 1,
+    nextDueAt: row.next_due_at,
+    pairedChoreIds: pairingsMap.get(row.id) ?? [],
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }));
+}
+
+async function loadHouseholdUsers(db: D1Database): Promise<HouseholdUser[]> {
+  const res = await db
+    .prepare(
+      "SELECT id, email, display_name, avatar_color, name_confirmed, created_at FROM users ORDER BY created_at ASC",
+    )
+    .all<UserRow>();
+  return (res.results ?? []).map(mapUserRow);
+}
+
+function validateChoreFields(body: {
+  name?: unknown;
+  description?: unknown;
+  durationMinutes?: unknown;
+  isFullDay?: unknown;
+  frequencyValue?: unknown;
+  frequencyUnit?: unknown;
+}):
+  | {
+      ok: true;
+      name: string;
+      description: string;
+      durationMinutes: number;
+      isFullDay: boolean;
+      frequencyValue: number;
+      frequencyUnit: FrequencyUnit;
+    }
+  | { ok: false; error: string } {
+  const name = typeof body.name === "string" ? body.name.trim() : "";
+  if (!name) {
+    return { ok: false, error: "Chore name is required." };
+  }
+  if (name.length > 140) {
+    return { ok: false, error: "Chore name must be 140 characters or less." };
+  }
+
+  const description = typeof body.description === "string" ? body.description.trim() : "";
+  const isFullDay = Boolean(body.isFullDay);
+  const rawDuration = Number(body.durationMinutes);
+  const durationMinutes = isFullDay ? 480 : Math.round(rawDuration);
+
+  if (!Number.isFinite(durationMinutes) || durationMinutes < 1 || durationMinutes > 1440) {
+    return { ok: false, error: "Duration must be between 1 and 1440 minutes." };
+  }
+
+  const frequencyValue = Math.round(Number(body.frequencyValue));
+  if (!Number.isFinite(frequencyValue) || frequencyValue < 1 || frequencyValue > 365) {
+    return { ok: false, error: "Frequency amount must be between 1 and 365." };
+  }
+
+  if (!isValidFrequencyUnit(body.frequencyUnit)) {
+    return { ok: false, error: "Frequency unit must be days, weeks, months, or years." };
+  }
+
+  return {
+    ok: true,
+    name,
+    description,
+    durationMinutes,
+    isFullDay,
+    frequencyValue,
+    frequencyUnit: body.frequencyUnit,
+  };
+}
+
+function resolveAttributionColumns(
+  attr: CompletionAttribution,
+  validUserIds: Set<string>,
+): { userId: string | null; byBoth: number } | { error: string } {
+  if (attr.mode === "both") {
+    return { userId: null, byBoth: 1 };
+  }
+  if (attr.mode === "user" && typeof attr.userId === "string" && validUserIds.has(attr.userId)) {
+    return { userId: attr.userId, byBoth: 0 };
+  }
+  return { error: "Selected user does not belong to this household." };
+}
+
+export const app = new Hono<{ Bindings: Env; Variables: AuthVariables }>();
+
+app.use("/api/*", async (c, next) => {
+  const start = Date.now();
+  try {
+    await ensureDatabaseInitialized(c.env.DB);
+    await next();
+    console.log(
+      JSON.stringify({
+        message: "api_request",
+        method: c.req.method,
+        path: c.req.path,
+        status: c.res.status,
+        durationMs: Date.now() - start,
+      }),
+    );
+  } catch (err) {
+    console.error(
+      JSON.stringify({
+        message: "api_unhandled_error",
+        method: c.req.method,
+        path: c.req.path,
+        error: err instanceof Error ? err.message : String(err),
+      }),
+    );
+    return c.json({ error: "Internal server error" }, 500);
+  }
+});
+
+app.use("/api/*", authMiddleware);
+
+app.get("/api/bootstrap", async (c) => {
+  const [users, chores] = await Promise.all([
+    loadHouseholdUsers(c.env.DB),
+    loadAllChoresWithPairings(c.env.DB),
+  ]);
+
+  const currentUser =
+    users.find((u) => u.id === c.get("currentUser").id) ?? c.get("currentUser");
+
+  return c.json({
+    currentUser,
+    users,
+    chores,
+    devMode: c.get("devMode"),
+  });
+});
+
+app.patch("/api/users/:id", async (c) => {
+  const userId = c.req.param("id");
+  const body = await c.req.json<{ displayName?: unknown; avatarColor?: unknown }>();
+  const displayName = typeof body.displayName === "string" ? body.displayName.trim() : "";
+
+  if (!displayName || displayName.length > 50) {
+    return c.json({ error: "Display name must be between 1 and 50 characters." }, 400);
+  }
+
+  const existing = await c.env.DB.prepare("SELECT id, avatar_color FROM users WHERE id = ?")
+    .bind(userId)
+    .first<{ id: string; avatar_color: string }>();
+
+  if (!existing) {
+    return c.json({ error: "User not found." }, 404);
+  }
+
+  const avatarColor =
+    typeof body.avatarColor === "string" && /^#[0-9a-fA-F]{6}$/.test(body.avatarColor)
+      ? body.avatarColor
+      : existing.avatar_color;
+
+  await c.env.DB.prepare(
+    "UPDATE users SET display_name = ?, avatar_color = ?, name_confirmed = 1 WHERE id = ?",
+  )
+    .bind(displayName, avatarColor, userId)
+    .run();
+
+  const users = await loadHouseholdUsers(c.env.DB);
+  return c.json({ users });
+});
+
+app.post("/api/users/partner", async (c) => {
+  const body = await c.req.json<{ email?: unknown; displayName?: unknown; avatarColor?: unknown }>();
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  const displayName = typeof body.displayName === "string" ? body.displayName.trim() : "";
+
+  if (!email || !email.includes("@")) {
+    return c.json({ error: "A valid partner email address is required." }, 400);
+  }
+  if (!displayName || displayName.length > 50) {
+    return c.json({ error: "Partner display name must be between 1 and 50 characters." }, 400);
+  }
+
+  const currentUsers = await loadHouseholdUsers(c.env.DB);
+  if (currentUsers.length >= 2) {
+    return c.json({ error: "Both household user slots are already configured." }, 400);
+  }
+  if (currentUsers.some((u) => u.email === email)) {
+    return c.json({ error: "That email is already registered." }, 400);
+  }
+
+  const avatarColor =
+    typeof body.avatarColor === "string" && /^#[0-9a-fA-F]{6}$/.test(body.avatarColor)
+      ? body.avatarColor
+      : "#c2410c";
+
+  await c.env.DB.prepare(
+    `INSERT INTO users (id, email, display_name, avatar_color, name_confirmed, created_at)
+     VALUES (?, ?, ?, ?, 1, ?)`,
+  )
+    .bind(crypto.randomUUID(), email, displayName, avatarColor, new Date().toISOString())
+    .run();
+
+  const users = await loadHouseholdUsers(c.env.DB);
+  return c.json({ users }, 201);
+});
+
+app.post("/api/chores", async (c) => {
+  const body = await c.req.json<CreateChoreInput>();
+  const validated = validateChoreFields(body);
+  if (!validated.ok) {
+    return c.json({ error: validated.error }, 400);
+  }
+
+  const users = await loadHouseholdUsers(c.env.DB);
+  const validUserIds = new Set(users.map((u) => u.id));
+
+  let lastCompletedAt: string | null = null;
+  let lastCompletedByUserId: string | null = null;
+  let lastCompletedByBoth = 0;
+  let nextDueAt: string | null = null;
+
+  if (body.initialLastCompleted) {
+    const parsedTime = Date.parse(body.initialLastCompleted.completedAt);
+    if (Number.isNaN(parsedTime)) {
+      return c.json({ error: "Invalid initial last-completed date." }, 400);
+    }
+    const attrCols = resolveAttributionColumns(
+      body.initialLastCompleted.attributedTo,
+      validUserIds,
+    );
+    if ("error" in attrCols) {
+      return c.json({ error: attrCols.error }, 400);
+    }
+    lastCompletedAt = new Date(parsedTime).toISOString();
+    lastCompletedByUserId = attrCols.userId;
+    lastCompletedByBoth = attrCols.byBoth;
+    nextDueAt = computeNextDueAt(
+      lastCompletedAt,
+      validated.frequencyValue,
+      validated.frequencyUnit,
+    );
+  }
+
+  const existingIdsRes = await c.env.DB.prepare("SELECT id FROM chores").all<{ id: string }>();
+  const validChoreIds = new Set((existingIdsRes.results ?? []).map((r) => r.id));
+
+  const newId = crypto.randomUUID();
+  const nowIso = new Date().toISOString();
+
+  const requestedPairIds = Array.isArray(body.pairedChoreIds)
+    ? [...new Set(body.pairedChoreIds.filter((pid) => typeof pid === "string" && validChoreIds.has(pid)))]
+    : [];
+
+  const statements: D1PreparedStatement[] = [
+    c.env.DB.prepare(
+      `INSERT INTO chores (
+        id, name, description, duration_minutes, is_full_day,
+        frequency_value, frequency_unit, last_completed_at,
+        last_completed_by_user_id, last_completed_by_both,
+        next_due_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      newId,
+      validated.name,
+      validated.description,
+      validated.durationMinutes,
+      validated.isFullDay ? 1 : 0,
+      validated.frequencyValue,
+      validated.frequencyUnit,
+      lastCompletedAt,
+      lastCompletedByUserId,
+      lastCompletedByBoth,
+      nextDueAt,
+      nowIso,
+      nowIso,
+    ),
+  ];
+
+  for (const pid of requestedPairIds) {
+    const [a, b] = normalizePairEdge(newId, pid);
+    statements.push(
+      c.env.DB.prepare(
+        "INSERT OR IGNORE INTO chore_pairings (chore_a_id, chore_b_id) VALUES (?, ?)",
+      ).bind(a, b),
+    );
+  }
+
+  await c.env.DB.batch(statements);
+
+  const chores = await loadAllChoresWithPairings(c.env.DB);
+  const created = chores.find((ch) => ch.id === newId) ?? null;
+  return c.json({ chore: created, chores }, 201);
+});
+
+app.put("/api/chores/:id", async (c) => {
+  const choreId = c.req.param("id");
+  const existing = await c.env.DB.prepare(
+    `SELECT id, last_completed_at, last_completed_by_user_id, last_completed_by_both
+     FROM chores WHERE id = ?`,
+  )
+    .bind(choreId)
+    .first<{
+      id: string;
+      last_completed_at: string | null;
+      last_completed_by_user_id: string | null;
+      last_completed_by_both: number;
+    }>();
+
+  if (!existing) {
+    return c.json({ error: "Chore not found." }, 404);
+  }
+
+  const body = await c.req.json<UpdateChoreInput>();
+  const validated = validateChoreFields(body);
+  if (!validated.ok) {
+    return c.json({ error: validated.error }, 400);
+  }
+
+  const users = await loadHouseholdUsers(c.env.DB);
+  const validUserIds = new Set(users.map((u) => u.id));
+
+  let lastCompletedAt = existing.last_completed_at;
+  let lastCompletedByUserId = existing.last_completed_by_user_id;
+  let lastCompletedByBoth = existing.last_completed_by_both;
+
+  const override = body.lastCompletedOverride ?? { mode: "keep" };
+  if (override.mode === "reset") {
+    lastCompletedAt = null;
+    lastCompletedByUserId = null;
+    lastCompletedByBoth = 0;
+  } else if (override.mode === "set") {
+    const parsed = Date.parse(override.completedAt);
+    if (Number.isNaN(parsed)) {
+      return c.json({ error: "Invalid last-completed date." }, 400);
+    }
+    const attrCols = resolveAttributionColumns(override.attributedTo, validUserIds);
+    if ("error" in attrCols) {
+      return c.json({ error: attrCols.error }, 400);
+    }
+    lastCompletedAt = new Date(parsed).toISOString();
+    lastCompletedByUserId = attrCols.userId;
+    lastCompletedByBoth = attrCols.byBoth;
+  }
+
+  const nextDueAt = lastCompletedAt
+    ? computeNextDueAt(lastCompletedAt, validated.frequencyValue, validated.frequencyUnit)
+    : null;
+
+  const existingIdsRes = await c.env.DB.prepare("SELECT id FROM chores").all<{ id: string }>();
+  const validChoreIds = new Set((existingIdsRes.results ?? []).map((r) => r.id));
+
+  const requestedPairIds = Array.isArray(body.pairedChoreIds)
+    ? [
+        ...new Set(
+          body.pairedChoreIds.filter(
+            (pid) => typeof pid === "string" && pid !== choreId && validChoreIds.has(pid),
+          ),
+        ),
+      ]
+    : [];
+
+  const nowIso = new Date().toISOString();
+  const statements: D1PreparedStatement[] = [
+    c.env.DB.prepare(
+      `UPDATE chores
+       SET name = ?, description = ?, duration_minutes = ?, is_full_day = ?,
+           frequency_value = ?, frequency_unit = ?,
+           last_completed_at = ?, last_completed_by_user_id = ?, last_completed_by_both = ?,
+           next_due_at = ?, updated_at = ?
+       WHERE id = ?`,
+    ).bind(
+      validated.name,
+      validated.description,
+      validated.durationMinutes,
+      validated.isFullDay ? 1 : 0,
+      validated.frequencyValue,
+      validated.frequencyUnit,
+      lastCompletedAt,
+      lastCompletedByUserId,
+      lastCompletedByBoth,
+      nextDueAt,
+      nowIso,
+      choreId,
+    ),
+    c.env.DB.prepare("DELETE FROM chore_pairings WHERE chore_a_id = ? OR chore_b_id = ?").bind(
+      choreId,
+      choreId,
+    ),
+  ];
+
+  for (const pid of requestedPairIds) {
+    const [a, b] = normalizePairEdge(choreId, pid);
+    statements.push(
+      c.env.DB.prepare(
+        "INSERT OR IGNORE INTO chore_pairings (chore_a_id, chore_b_id) VALUES (?, ?)",
+      ).bind(a, b),
+    );
+  }
+
+  await c.env.DB.batch(statements);
+
+  const chores = await loadAllChoresWithPairings(c.env.DB);
+  const updated = chores.find((ch) => ch.id === choreId) ?? null;
+  return c.json({ chore: updated, chores });
+});
+
+app.post("/api/chores/:id/pairings", async (c) => {
+  const choreId = c.req.param("id");
+  const body = await c.req.json<{ targetChoreId?: unknown }>();
+  const targetChoreId = typeof body.targetChoreId === "string" ? body.targetChoreId : "";
+
+  if (!targetChoreId || targetChoreId === choreId) {
+    return c.json({ error: "Select a different chore to pair with." }, 400);
+  }
+
+  const found = await c.env.DB.prepare("SELECT id FROM chores WHERE id IN (?, ?)")
+    .bind(choreId, targetChoreId)
+    .all<{ id: string }>();
+
+  if ((found.results ?? []).length !== 2) {
+    return c.json({ error: "One or both chores could not be found." }, 404);
+  }
+
+  const [a, b] = normalizePairEdge(choreId, targetChoreId);
+  await c.env.DB.prepare(
+    "INSERT OR IGNORE INTO chore_pairings (chore_a_id, chore_b_id) VALUES (?, ?)",
+  )
+    .bind(a, b)
+    .run();
+
+  const chores = await loadAllChoresWithPairings(c.env.DB);
+  return c.json({ chores });
+});
+
+app.delete("/api/chores/:id/pairings/:targetId", async (c) => {
+  const choreId = c.req.param("id");
+  const targetChoreId = c.req.param("targetId");
+  if (!targetChoreId || targetChoreId === choreId) {
+    return c.json({ error: "Invalid pairing target." }, 400);
+  }
+
+  const [a, b] = normalizePairEdge(choreId, targetChoreId);
+  await c.env.DB.prepare(
+    "DELETE FROM chore_pairings WHERE chore_a_id = ? AND chore_b_id = ?",
+  )
+    .bind(a, b)
+    .run();
+
+  const chores = await loadAllChoresWithPairings(c.env.DB);
+  return c.json({ chores });
+});
+
+app.delete("/api/chores/:id", async (c) => {
+  const choreId = c.req.param("id");
+  const existing = await c.env.DB.prepare("SELECT id FROM chores WHERE id = ?")
+    .bind(choreId)
+    .first<{ id: string }>();
+
+  if (!existing) {
+    return c.json({ error: "Chore not found." }, 404);
+  }
+
+  await c.env.DB.batch([
+    c.env.DB.prepare("DELETE FROM chore_pairings WHERE chore_a_id = ? OR chore_b_id = ?").bind(
+      choreId,
+      choreId,
+    ),
+    c.env.DB.prepare("DELETE FROM completions WHERE chore_id = ?").bind(choreId),
+    c.env.DB.prepare("DELETE FROM chores WHERE id = ?").bind(choreId),
+  ]);
+
+  const chores = await loadAllChoresWithPairings(c.env.DB);
+  return c.json({ chores });
+});
+
+app.post("/api/completions", async (c) => {
+  const body = await c.req.json<CompleteChoresInput>();
+  const rawChoreIds = Array.isArray(body.choreIds) ? body.choreIds : [];
+  const choreIds = [...new Set(rawChoreIds.filter((id): id is string => typeof id === "string" && id.length > 0))];
+
+  if (choreIds.length === 0) {
+    return c.json({ error: "At least one chore must be selected to complete." }, 400);
+  }
+
+  const users = await loadHouseholdUsers(c.env.DB);
+  const validUserIds = new Set(users.map((u) => u.id));
+
+  if (!body.attributedTo || typeof body.attributedTo !== "object") {
+    return c.json({ error: "Completion attribution is required." }, 400);
+  }
+
+  const attrCols = resolveAttributionColumns(body.attributedTo, validUserIds);
+  if ("error" in attrCols) {
+    return c.json({ error: attrCols.error }, 400);
+  }
+
+  const completedAtMs = body.completedAt ? Date.parse(body.completedAt) : Date.now();
+  if (Number.isNaN(completedAtMs)) {
+    return c.json({ error: "Invalid completion timestamp." }, 400);
+  }
+  const completedAtIso = new Date(completedAtMs).toISOString();
+
+  const placeholders = choreIds.map(() => "?").join(", ");
+  const targetChoresRes = await c.env.DB.prepare(
+    `SELECT id, frequency_value, frequency_unit,
+            last_completed_at, last_completed_by_user_id, last_completed_by_both, next_due_at
+     FROM chores
+     WHERE id IN (${placeholders})`,
+  )
+    .bind(...choreIds)
+    .all<{
+      id: string;
+      frequency_value: number;
+      frequency_unit: FrequencyUnit;
+      last_completed_at: string | null;
+      last_completed_by_user_id: string | null;
+      last_completed_by_both: number;
+      next_due_at: string | null;
+    }>();
+
+  const targetChores = targetChoresRes.results ?? [];
+  if (targetChores.length !== choreIds.length) {
+    return c.json({ error: "One or more selected chores were not found." }, 404);
+  }
+
+  const statements: D1PreparedStatement[] = [];
+  const createdCompletionIds: string[] = [];
+
+  for (const ch of targetChores) {
+    const completionId = crypto.randomUUID();
+    createdCompletionIds.push(completionId);
+    const nextDueAt = computeNextDueAt(completedAtIso, ch.frequency_value, ch.frequency_unit);
+
+    statements.push(
+      c.env.DB.prepare(
+        `INSERT INTO completions (
+          id, chore_id, completed_by_user_id, completed_by_both, completed_at,
+          prev_last_completed_at, prev_last_completed_by_user_id, prev_last_completed_by_both, prev_next_due_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(
+        completionId,
+        ch.id,
+        attrCols.userId,
+        attrCols.byBoth,
+        completedAtIso,
+        ch.last_completed_at,
+        ch.last_completed_by_user_id,
+        ch.last_completed_by_both,
+        ch.next_due_at,
+      ),
+      c.env.DB.prepare(
+        `UPDATE chores
+         SET last_completed_at = ?, last_completed_by_user_id = ?, last_completed_by_both = ?,
+             next_due_at = ?, updated_at = ?
+         WHERE id = ?`,
+      ).bind(
+        completedAtIso,
+        attrCols.userId,
+        attrCols.byBoth,
+        nextDueAt,
+        new Date().toISOString(),
+        ch.id,
+      ),
+    );
+  }
+
+  await c.env.DB.batch(statements);
+
+  const chores = await loadAllChoresWithPairings(c.env.DB);
+  return c.json({ completionIds: createdCompletionIds, chores }, 201);
+});
+
+app.get("/api/completions", async (c) => {
+  const rows = await c.env.DB.prepare(
+    `SELECT comp.id, comp.chore_id, ch.name as chore_name,
+            comp.completed_by_user_id, u.display_name as completed_by_user_name,
+            comp.completed_by_both, comp.completed_at
+     FROM completions comp
+     JOIN chores ch ON ch.id = comp.chore_id
+     LEFT JOIN users u ON u.id = comp.completed_by_user_id
+     ORDER BY comp.completed_at DESC, comp.rowid DESC
+     LIMIT 60`,
+  ).all<{
+    id: string;
+    chore_id: string;
+    chore_name: string;
+    completed_by_user_id: string | null;
+    completed_by_user_name: string | null;
+    completed_by_both: number;
+    completed_at: string;
+  }>();
+
+  const seenChoreIds = new Set<string>();
+  const completions: CompletionRecord[] = (rows.results ?? []).map((row) => {
+    const isLatestForChore = !seenChoreIds.has(row.chore_id);
+    seenChoreIds.add(row.chore_id);
+    return {
+      id: row.id,
+      choreId: row.chore_id,
+      choreName: row.chore_name,
+      completedByUserId: row.completed_by_user_id,
+      completedByUserName: row.completed_by_user_name,
+      completedByBoth: row.completed_by_both === 1,
+      completedAt: row.completed_at,
+      canUndo: isLatestForChore,
+    };
+  });
+
+  return c.json({ completions });
+});
+
+app.post("/api/completions/:id/undo", async (c) => {
+  const completionId = c.req.param("id");
+  const comp = await c.env.DB.prepare(
+    `SELECT id, chore_id, prev_last_completed_at, prev_last_completed_by_user_id,
+            prev_last_completed_by_both, prev_next_due_at
+     FROM completions
+     WHERE id = ?`,
+  )
+    .bind(completionId)
+    .first<{
+      id: string;
+      chore_id: string;
+      prev_last_completed_at: string | null;
+      prev_last_completed_by_user_id: string | null;
+      prev_last_completed_by_both: number;
+      prev_next_due_at: string | null;
+    }>();
+
+  if (!comp) {
+    return c.json({ error: "Completion record not found." }, 404);
+  }
+
+  const latestForChore = await c.env.DB.prepare(
+    `SELECT id FROM completions
+     WHERE chore_id = ?
+     ORDER BY completed_at DESC, rowid DESC
+     LIMIT 1`,
+  )
+    .bind(comp.chore_id)
+    .first<{ id: string }>();
+
+  if (!latestForChore || latestForChore.id !== completionId) {
+    return c.json(
+      { error: "Only the most recent completion for a chore can be undone." },
+      400,
+    );
+  }
+
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `UPDATE chores
+       SET last_completed_at = ?, last_completed_by_user_id = ?,
+           last_completed_by_both = ?, next_due_at = ?, updated_at = ?
+       WHERE id = ?`,
+    ).bind(
+      comp.prev_last_completed_at,
+      comp.prev_last_completed_by_user_id,
+      comp.prev_last_completed_by_both,
+      comp.prev_next_due_at,
+      new Date().toISOString(),
+      comp.chore_id,
+    ),
+    c.env.DB.prepare("DELETE FROM completions WHERE id = ?").bind(completionId),
+  ]);
+
+  const chores = await loadAllChoresWithPairings(c.env.DB);
+  return c.json({ chores });
+});

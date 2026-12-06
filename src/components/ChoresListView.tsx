@@ -1,0 +1,457 @@
+import { useMemo, useState } from "react";
+import {
+  CheckCircle2,
+  Clock,
+  Edit3,
+  Link2,
+  Plus,
+  Repeat,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react";
+import type { Chore, CompletionAttribution, HouseholdUser } from "../shared/types";
+import {
+  evaluateChoreForUser,
+  formatDueSummary,
+  formatDuration,
+  formatFrequency,
+  frequencyToApproxDays,
+} from "../shared/scheduling";
+
+type StatusFilter = "all" | "due" | "upcoming" | "paired";
+type SortOption = "priority" | "name" | "duration" | "frequency";
+
+const DURATION_FILTERS: Array<{ label: string; value: number | null }> = [
+  { label: "Any Duration", value: null },
+  { label: "≤ 10 min", value: 10 },
+  { label: "≤ 15 min", value: 15 },
+  { label: "≤ 30 min", value: 30 },
+  { label: "≤ 45 min", value: 45 },
+  { label: "≤ 1 hr", value: 60 },
+  { label: "≤ 2 hrs", value: 120 },
+];
+
+interface ChoresListViewProps {
+  chores: Chore[];
+  users: HouseholdUser[];
+  currentUser: HouseholdUser;
+  onAddChore: () => void;
+  onEditChore: (chore: Chore, focusPairings?: boolean) => void;
+  onQuickUnpair: (choreId: string, targetChoreId: string) => Promise<void>;
+  onDeleteChore: (chore: Chore) => Promise<void>;
+  onCompleteChore: (choreId: string, attributedTo: CompletionAttribution) => Promise<void>;
+}
+
+export function ChoresListView({
+  chores,
+  users,
+  currentUser,
+  onAddChore,
+  onEditChore,
+  onQuickUnpair,
+  onDeleteChore,
+  onCompleteChore,
+}: ChoresListViewProps) {
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [maxDuration, setMaxDuration] = useState<number | null>(null);
+  const [sortBy, setSortBy] = useState<SortOption>("priority");
+  const [completingChoreId, setCompletingChoreId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const usersById = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
+  const choresById = useMemo(() => new Map(chores.map((c) => [c.id, c])), [chores]);
+
+  const evaluatedItems = useMemo(() => {
+    const nowMs = Date.now();
+    return chores.map((c) => evaluateChoreForUser(c, choresById, currentUser.id, nowMs));
+  }, [chores, choresById, currentUser.id]);
+
+  const filteredItems = useMemo(() => {
+    const q = search.trim().toLowerCase();
+
+    const list = evaluatedItems.filter((item) => {
+      const { chore, isDue } = item;
+      if (q) {
+        const hay = `${chore.name} ${chore.description}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      if (statusFilter === "due" && !isDue) return false;
+      if (statusFilter === "upcoming" && isDue) return false;
+      if (statusFilter === "paired" && chore.pairedChoreIds.length === 0) return false;
+
+      if (maxDuration !== null) {
+        if (chore.isFullDay) return false;
+        if (chore.durationMinutes > maxDuration) return false;
+      }
+      return true;
+    });
+
+    list.sort((a, b) => {
+      if (sortBy === "name") {
+        return a.chore.name.localeCompare(b.chore.name);
+      }
+      if (sortBy === "duration") {
+        return (
+          a.chore.durationMinutes - b.chore.durationMinutes ||
+          a.chore.name.localeCompare(b.chore.name)
+        );
+      }
+      if (sortBy === "frequency") {
+        const daysA = frequencyToApproxDays(a.chore.frequencyValue, a.chore.frequencyUnit);
+        const daysB = frequencyToApproxDays(b.chore.frequencyValue, b.chore.frequencyUnit);
+        return daysA - daysB || a.chore.name.localeCompare(b.chore.name);
+      }
+      // priority
+      if (a.isDue !== b.isDue) {
+        return a.isDue ? -1 : 1;
+      }
+      return b.totalScore - a.totalScore || a.chore.name.localeCompare(b.chore.name);
+    });
+
+    return list;
+  }, [evaluatedItems, search, statusFilter, maxDuration, sortBy]);
+
+  async function handleComplete(choreId: string, attributedTo: CompletionAttribution) {
+    setBusyId(choreId);
+    try {
+      await onCompleteChore(choreId, attributedTo);
+      setCompletingChoreId(null);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleConfirmDelete(chore: Chore) {
+    setBusyId(chore.id);
+    try {
+      await onDeleteChore(chore);
+      setConfirmDeleteId(null);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Toolbar */}
+      <div className="bg-white rounded-2xl border border-stone-200 shadow-xs p-4 space-y-3">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={`Search ${chores.length} chores...`}
+              className="w-full pl-9 pr-8 py-2 rounded-xl bg-stone-50 border border-stone-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600"
+            />
+            {search ? (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 cursor-pointer"
+                aria-label="Clear search"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            ) : null}
+          </div>
+
+          <button
+            type="button"
+            onClick={onAddChore}
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold bg-teal-700 hover:bg-teal-800 text-white shadow-xs shrink-0 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            Add Chore
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                { id: "all", label: `All (${chores.length})` },
+                {
+                  id: "due",
+                  label: `Due (${evaluatedItems.filter((i) => i.isDue).length})`,
+                },
+                {
+                  id: "upcoming",
+                  label: `Upcoming (${evaluatedItems.filter((i) => !i.isDue).length})`,
+                },
+                {
+                  id: "paired",
+                  label: `Paired (${chores.filter((c) => c.pairedChoreIds.length > 0).length})`,
+                },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-medium transition cursor-pointer ${
+                  statusFilter === tab.id
+                    ? "bg-stone-900 text-white"
+                    : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={maxDuration === null ? "any" : String(maxDuration)}
+              onChange={(e) =>
+                setMaxDuration(e.target.value === "any" ? null : Number(e.target.value))
+              }
+              aria-label="Filter by max duration"
+              className="px-2.5 py-1.5 rounded-xl bg-stone-50 border border-stone-200 text-xs font-medium text-stone-700"
+            >
+              {DURATION_FILTERS.map((opt) => (
+                <option
+                  key={opt.label}
+                  value={opt.value === null ? "any" : String(opt.value)}
+                >
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortOption)}
+              aria-label="Sort chores"
+              className="px-2.5 py-1.5 rounded-xl bg-stone-50 border border-stone-200 text-xs font-medium text-stone-700"
+            >
+              <option value="priority">Sort: Priority</option>
+              <option value="name">Sort: Name (A–Z)</option>
+              <option value="duration">Sort: Shortest Time</option>
+              <option value="frequency">Sort: Most Frequent</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* Chore Rows */}
+      {filteredItems.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-stone-200 p-8 text-center space-y-2">
+          <p className="text-sm font-medium text-stone-800">No chores match your filters.</p>
+          <button
+            type="button"
+            onClick={() => {
+              setSearch("");
+              setStatusFilter("all");
+              setMaxDuration(null);
+            }}
+            className="text-xs font-medium text-teal-700 hover:underline cursor-pointer"
+          >
+            Reset filters
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          {filteredItems.map(({ chore, isDue }) => {
+            const lastByText = !chore.lastCompletedAt
+              ? "Never completed"
+              : chore.lastCompletedByBoth
+                ? "Last: Both"
+                : chore.lastCompletedByUserId
+                  ? `Last: ${usersById.get(chore.lastCompletedByUserId)?.displayName ?? "Member"}`
+                  : "Completed";
+
+            const isPickingCompleter = completingChoreId === chore.id;
+            const isConfirmingDelete = confirmDeleteId === chore.id;
+
+            return (
+              <div
+                key={chore.id}
+                className="bg-white rounded-2xl border border-stone-200 shadow-2xs p-4 space-y-3"
+              >
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-semibold text-stone-900">{chore.name}</h3>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+                          isDue
+                            ? "bg-amber-50 text-amber-800 border border-amber-200"
+                            : "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                        }`}
+                      >
+                        {formatDueSummary(chore)}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-500">
+                      <span className="inline-flex items-center gap-1 font-medium text-stone-700">
+                        <Clock className="w-3.5 h-3.5 text-stone-400" />
+                        {formatDuration(chore.durationMinutes, chore.isFullDay)}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Repeat className="w-3.5 h-3.5 text-stone-400" />
+                        {formatFrequency(chore.frequencyValue, chore.frequencyUnit)}
+                      </span>
+                      <span>·</span>
+                      <span>{lastByText}</span>
+                    </div>
+
+                    {chore.description ? (
+                      <p className="text-xs text-stone-600 pt-0.5">{chore.description}</p>
+                    ) : null}
+
+                    {/* Pairing pills with 1-tap unpair OR add pairing */}
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      {chore.pairedChoreIds.map((pid) => {
+                        const pairedChore = choresById.get(pid);
+                        if (!pairedChore) return null;
+                        return (
+                          <span
+                            key={pid}
+                            className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-0.5 rounded-full text-xs bg-teal-50 text-teal-900 border border-teal-200"
+                          >
+                            <Link2 className="w-3 h-3 text-teal-700 shrink-0" />
+                            <span>Paired: {pairedChore.name}</span>
+                            <button
+                              type="button"
+                              onClick={() => onQuickUnpair(chore.id, pid)}
+                              title={`Unpair ${pairedChore.name}`}
+                              aria-label={`Unpair ${pairedChore.name} from ${chore.name}`}
+                              className="p-0.5 rounded-full hover:bg-teal-200/70 text-teal-800 cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        );
+                      })}
+
+                      <button
+                        type="button"
+                        onClick={() => onEditChore(chore, true)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs text-stone-500 hover:text-teal-800 hover:bg-stone-100 border border-dashed border-stone-300 cursor-pointer"
+                      >
+                        <Link2 className="w-3 h-3" />
+                        {chore.pairedChoreIds.length > 0 ? "+ Pair another" : "+ Pair chore"}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Row Actions */}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCompletingChoreId(isPickingCompleter ? null : chore.id)
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-teal-700 hover:bg-teal-800 text-white cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Check Off
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onEditChore(chore, false)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-stone-100 hover:bg-stone-200 text-stone-700 cursor-pointer"
+                      aria-label={`Edit ${chore.name}`}
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      Edit
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setConfirmDeleteId(isConfirmingDelete ? null : chore.id)
+                      }
+                      className="p-1.5 rounded-xl text-stone-400 hover:text-red-700 hover:bg-red-50 cursor-pointer"
+                      aria-label={`Delete ${chore.name}`}
+                      title="Delete chore"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Inline Quick Check-Off Drawer */}
+                {isPickingCompleter ? (
+                  <div className="pt-2.5 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-stone-600">
+                      Who completed &ldquo;{chore.name}&rdquo;?
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {users.map((u) => (
+                        <button
+                          key={u.id}
+                          type="button"
+                          disabled={busyId === chore.id}
+                          onClick={() =>
+                            handleComplete(chore.id, { mode: "user", userId: u.id })
+                          }
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-stone-900 hover:bg-stone-800 text-white cursor-pointer"
+                        >
+                          <span
+                            className="w-2 h-2 rounded-full"
+                            style={{ backgroundColor: u.avatarColor }}
+                          />
+                          {u.displayName}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        disabled={busyId === chore.id}
+                        onClick={() => handleComplete(chore.id, { mode: "both" })}
+                        className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-teal-700 hover:bg-teal-800 text-white cursor-pointer"
+                      >
+                        Both of us
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCompletingChoreId(null)}
+                        className="px-2.5 py-1.5 rounded-xl text-xs text-stone-500 hover:bg-stone-100 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* Inline Delete Confirmation */}
+                {isConfirmingDelete ? (
+                  <div className="pt-2.5 border-t border-red-100 flex flex-wrap items-center justify-between gap-2 bg-red-50/60 -mx-4 -mb-4 px-4 py-3 rounded-b-2xl">
+                    <span className="text-xs font-medium text-red-900">
+                      Delete &ldquo;{chore.name}&rdquo;? Any pairings and history for this chore
+                      will be removed.
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={busyId === chore.id}
+                        onClick={() => handleConfirmDelete(chore)}
+                        className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-red-700 hover:bg-red-800 text-white cursor-pointer"
+                      >
+                        Confirm Delete
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="px-2.5 py-1.5 rounded-xl text-xs font-medium bg-white border border-stone-300 text-stone-700 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,36 @@
+{
+  "name": "chore-tracker",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "npm run build && vite preview",
+    "deploy": "npm run build && wrangler deploy",
+    "cf-typegen": "wrangler types --include-runtime=false --env-file .dev.vars.example",
+    "db:migrate:local": "wrangler d1 migrations apply chore-tracker-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply chore-tracker-db --remote",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "hono": "^4.10.0",
+    "jose": "^6.1.0",
+    "lucide-react": "^0.545.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261201.1",
+    "@tailwindcss/vite": "^4.1.14",
+    "@types/node": "^24.6.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.0.4",
+    "tailwindcss": "^4.1.14",
+    "typescript": "^5.9.3",
+    "vite": "^7.1.9",
+    "vitest": "^3.2.4",
+    "wrangler": "^4.45.0"
+  }
+}
