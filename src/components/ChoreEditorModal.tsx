@@ -204,15 +204,15 @@ export function ChoreEditorModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-stone-950/50 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4">
-      <div className="bg-white w-full sm:max-w-xl sm:rounded-2xl rounded-t-2xl shadow-2xl border border-stone-200 max-h-[92vh] flex flex-col">
+    <div className="fixed inset-0 z-50 bg-stone-950/50 dark:bg-black/70 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4">
+      <div className="bg-white dark:bg-stone-900 w-full sm:max-w-xl sm:rounded-2xl rounded-t-2xl shadow-2xl border border-stone-200 dark:border-stone-800 max-h-[92vh] flex flex-col">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-stone-100 flex items-center justify-between shrink-0">
+        <div className="px-5 py-4 border-b border-stone-100 dark:border-stone-800 flex items-center justify-between shrink-0">
           <div>
-            <h2 className="text-lg font-bold text-stone-900">
+            <h2 className="text-lg font-bold text-stone-900 dark:text-stone-100">
               {mode === "create" ? "Add New Chore" : "Edit Chore & Pairings"}
             </h2>
-            <p className="text-xs text-stone-500">
+            <p className="text-xs text-stone-500 dark:text-stone-400">
               {mode === "create"
                 ? "Create a household chore and optionally link match-ups"
                 : "Update details, frequency, history, or paired match-up chores"}
@@ -221,7 +221,7 @@ export function ChoreEditorModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl text-stone-400 hover:text-stone-700 hover:bg-stone-100 cursor-pointer"
+            className="p-2 rounded-xl text-stone-400 hover:text-stone-700 hover:bg-stone-100 dark:hover:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
             aria-label="Close modal"
           >
             <X className="w-5 h-5" />
@@ -231,7 +231,7 @@ export function ChoreEditorModal({
         {/* Scrollable form body */}
         <form onSubmit={handleSubmit} className="overflow-y-auto p-5 space-y-6 flex-1">
           {error ? (
-            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
+            <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/70 text-sm text-red-700 dark:text-red-300">
               {error}
             </div>
           ) : null}
@@ -239,7 +239,7 @@ export function ChoreEditorModal({
           {/* Chore Name & Description */}
           <div className="space-y-4">
             <div>
-              <label htmlFor="chore-name" className="block text-sm font-medium text-stone-800 mb-1">
+              <label htmlFor="chore-name" className="block text-sm font-medium text-stone-800 dark:text-stone-200 mb-1">
                 Chore Name
               </label>
               <input
@@ -250,16 +250,16 @@ export function ChoreEditorModal({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Wash Sheets"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-700 text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600 dark:focus:ring-teal-500"
               />
             </div>
 
             <div>
               <label
                 htmlFor="chore-description"
-                className="block text-sm font-medium text-stone-800 mb-1"
+                className="block text-sm font-medium text-stone-800 dark:text-stone-200 mb-1"
               >
-                Description / Checklist <span className="text-stone-400 font-normal">(optional)</span>
+                Description / Checklist <span className="text-stone-400 dark:text-stone-500 font-normal">(optional)</span>
               </label>
               <textarea
                 id="chore-description"
@@ -267,7 +267,7 @@ export function ChoreEditorModal({
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="e.g. Baseboards, window sills, ceiling fan blades, light fixtures..."
-                className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-700 text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600 dark:focus:ring-teal-500"
               />
             </div>
           </div>
@@ -275,13 +275,13 @@ export function ChoreEditorModal({
           {/* Duration */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-stone-800">Estimated Duration</span>
-              <label className="inline-flex items-center gap-2 text-sm text-stone-700 cursor-pointer">
+              <span className="text-sm font-medium text-stone-800 dark:text-stone-200">Estimated Duration</span>
+              <label className="inline-flex items-center gap-2 text-sm text-stone-700 dark:text-stone-300 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={isFullDay}
                   onChange={(e) => setIsFullDay(e.target.checked)}
-                  className="rounded border-stone-300 text-teal-700 focus:ring-teal-600"
+                  className="rounded border-stone-300 dark:border-stone-600 text-teal-700 focus:ring-teal-600"
                 />
                 <span>Full Day project</span>
               </label>
@@ -297,8 +297,8 @@ export function ChoreEditorModal({
                       onClick={() => setDurationMinutes(mins)}
                       className={`px-3 py-1.5 rounded-xl text-xs font-medium transition cursor-pointer ${
                         durationMinutes === mins
-                          ? "bg-teal-700 text-white"
-                          : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+                          ? "bg-teal-700 dark:bg-teal-600 text-white"
+                          : "bg-stone-100 text-stone-700 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700"
                       }`}
                     >
                       {formatDuration(mins, false)}
@@ -315,13 +315,13 @@ export function ChoreEditorModal({
                     value={durationMinutes}
                     onChange={(e) => setDurationMinutes(Number(e.target.value))}
                     aria-label="Duration in minutes"
-                    className="w-28 px-3 py-2 rounded-xl bg-white border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600"
+                    className="w-28 px-3 py-2 rounded-xl bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-700 text-stone-900 dark:text-stone-100 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600 dark:focus:ring-teal-500"
                   />
-                  <span className="text-sm text-stone-600">minutes</span>
+                  <span className="text-sm text-stone-600 dark:text-stone-400">minutes</span>
                 </div>
               </div>
             ) : (
-              <p className="text-xs text-stone-500 bg-stone-50 border border-stone-200 rounded-xl px-3 py-2">
+              <p className="text-xs text-stone-500 dark:text-stone-400 bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-800 rounded-xl px-3 py-2">
                 Marked as a <strong>Full Day</strong> chore — appears when filtering for &ldquo;Any
                 time / Full Day&rdquo;.
               </p>
@@ -330,11 +330,11 @@ export function ChoreEditorModal({
 
           {/* Frequency */}
           <div className="space-y-2">
-            <label htmlFor="chore-freq-val" className="block text-sm font-medium text-stone-800">
+            <label htmlFor="chore-freq-val" className="block text-sm font-medium text-stone-800 dark:text-stone-200">
               Repeat Frequency
             </label>
             <div className="flex items-center gap-2">
-              <span className="text-sm text-stone-600">Every</span>
+              <span className="text-sm text-stone-600 dark:text-stone-400">Every</span>
               <input
                 id="chore-freq-val"
                 type="number"
@@ -343,13 +343,13 @@ export function ChoreEditorModal({
                 required
                 value={frequencyValue}
                 onChange={(e) => setFrequencyValue(Number(e.target.value))}
-                className="w-24 px-3 py-2 rounded-xl bg-white border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="w-24 px-3 py-2 rounded-xl bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-700 text-stone-900 dark:text-stone-100 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600 dark:focus:ring-teal-500"
               />
               <select
                 value={frequencyUnit}
                 onChange={(e) => setFrequencyUnit(e.target.value as FrequencyUnit)}
                 aria-label="Frequency unit"
-                className="px-3 py-2 rounded-xl bg-white border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="px-3 py-2 rounded-xl bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-700 text-stone-900 dark:text-stone-100 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600 dark:focus:ring-teal-500"
               >
                 {FREQUENCY_UNITS.map((unit) => (
                   <option key={unit} value={unit}>
@@ -363,15 +363,15 @@ export function ChoreEditorModal({
           {/* Match-Up Pairings Manager */}
           <div
             ref={pairingsSectionRef}
-            className="p-4 rounded-2xl bg-stone-50 border border-stone-200 space-y-3"
+            className="p-4 rounded-2xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-800 space-y-3"
           >
             <div className="flex items-center gap-2">
-              <Link2 className="w-4 h-4 text-teal-700" />
-              <h3 className="text-sm font-semibold text-stone-900">
+              <Link2 className="w-4 h-4 text-teal-700 dark:text-teal-400" />
+              <h3 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
                 Match-Up Pairings (Due Together)
               </h3>
             </div>
-            <p className="text-xs text-stone-600">
+            <p className="text-xs text-stone-600 dark:text-stone-400">
               Paired chores show up as optional add-ons whenever both are due at the same time
               (pairing or unpairing updates both chores automatically).
             </p>
@@ -379,16 +379,16 @@ export function ChoreEditorModal({
             {/* Currently paired */}
             {currentlyPairedChores.length > 0 ? (
               <div className="space-y-1.5">
-                <div className="text-xs font-medium text-stone-500">Currently paired with:</div>
+                <div className="text-xs font-medium text-stone-500 dark:text-stone-400">Currently paired with:</div>
                 <div className="flex flex-col gap-1.5">
                   {currentlyPairedChores.map((p) => (
                     <div
                       key={p.id}
-                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-teal-200"
+                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white dark:bg-stone-900 border border-teal-200 dark:border-teal-800"
                     >
                       <div className="min-w-0">
-                        <div className="text-sm font-medium text-stone-900 truncate">{p.name}</div>
-                        <div className="text-xs text-stone-500">
+                        <div className="text-sm font-medium text-stone-900 dark:text-stone-100 truncate">{p.name}</div>
+                        <div className="text-xs text-stone-500 dark:text-stone-400">
                           {formatDuration(p.durationMinutes, p.isFullDay)} ·{" "}
                           {formatFrequency(p.frequencyValue, p.frequencyUnit)}
                         </div>
@@ -396,7 +396,7 @@ export function ChoreEditorModal({
                       <button
                         type="button"
                         onClick={() => removePairing(p.id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 shrink-0 cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-red-700 dark:text-red-300 bg-red-50 hover:bg-red-100 dark:bg-red-950/60 dark:hover:bg-red-950 shrink-0 cursor-pointer"
                       >
                         <Unlink className="w-3.5 h-3.5" />
                         Unpair
@@ -406,36 +406,36 @@ export function ChoreEditorModal({
                 </div>
               </div>
             ) : (
-              <div className="text-xs text-stone-500 italic">No paired chores linked yet.</div>
+              <div className="text-xs text-stone-500 dark:text-stone-400 italic">No paired chores linked yet.</div>
             )}
 
             {/* Search & add pairing */}
             <div className="space-y-2 pt-1">
               <div className="relative">
-                <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-stone-400 dark:text-stone-500 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={pairingSearch}
                   onChange={(e) => setPairingSearch(e.target.value)}
                   placeholder="Search chores to pair with..."
-                  className="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600"
+                  className="w-full pl-9 pr-3 py-2 rounded-xl bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600 dark:focus:ring-teal-500"
                 />
               </div>
 
-              <div className="max-h-40 overflow-y-auto divide-y divide-stone-100 rounded-xl border border-stone-200 bg-white">
+              <div className="max-h-40 overflow-y-auto divide-y divide-stone-100 dark:divide-stone-800 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900">
                 {availableToPair.length === 0 ? (
-                  <div className="px-3 py-2.5 text-xs text-stone-500">
+                  <div className="px-3 py-2.5 text-xs text-stone-500 dark:text-stone-400">
                     No matching chores found.
                   </div>
                 ) : (
                   availableToPair.map((candidate) => (
                     <div
                       key={candidate.id}
-                      className="px-3 py-2 flex items-center justify-between gap-2 hover:bg-stone-50"
+                      className="px-3 py-2 flex items-center justify-between gap-2 hover:bg-stone-50 dark:hover:bg-stone-800/60"
                     >
                       <div className="min-w-0">
-                        <div className="text-sm text-stone-800 truncate">{candidate.name}</div>
-                        <div className="text-xs text-stone-500">
+                        <div className="text-sm text-stone-800 dark:text-stone-200 truncate">{candidate.name}</div>
+                        <div className="text-xs text-stone-500 dark:text-stone-400">
                           {formatDuration(candidate.durationMinutes, candidate.isFullDay)} ·{" "}
                           {formatFrequency(candidate.frequencyValue, candidate.frequencyUnit)}
                         </div>
@@ -443,7 +443,7 @@ export function ChoreEditorModal({
                       <button
                         type="button"
                         onClick={() => addPairing(candidate.id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-teal-50 text-teal-800 hover:bg-teal-100 shrink-0 cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-teal-50 text-teal-800 hover:bg-teal-100 dark:bg-teal-950/60 dark:text-teal-300 dark:hover:bg-teal-950 shrink-0 cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         Pair
@@ -456,8 +456,8 @@ export function ChoreEditorModal({
           </div>
 
           {/* Last Completed Override */}
-          <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200 space-y-3">
-            <h3 className="text-sm font-semibold text-stone-900">Last Completed Status</h3>
+          <div className="p-4 rounded-2xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-800 space-y-3">
+            <h3 className="text-sm font-semibold text-stone-900 dark:text-stone-100">Last Completed Status</h3>
             <div className="flex flex-wrap gap-1.5">
               {mode === "edit" ? (
                 <button
@@ -465,8 +465,8 @@ export function ChoreEditorModal({
                   onClick={() => setHistoryMode("keep")}
                   className={`px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer ${
                     historyMode === "keep"
-                      ? "bg-stone-900 text-white"
-                      : "bg-white border border-stone-300 text-stone-700"
+                      ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900"
+                      : "bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-300"
                   }`}
                 >
                   Keep current
@@ -477,8 +477,8 @@ export function ChoreEditorModal({
                 onClick={() => setHistoryMode(mode === "create" ? "keep" : "reset")}
                 className={`px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer ${
                   (mode === "create" && historyMode === "keep") || historyMode === "reset"
-                    ? "bg-stone-900 text-white"
-                    : "bg-white border border-stone-300 text-stone-700"
+                    ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900"
+                    : "bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-300"
                 }`}
               >
                 Not completed yet
@@ -488,8 +488,8 @@ export function ChoreEditorModal({
                 onClick={() => setHistoryMode("set")}
                 className={`px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer ${
                   historyMode === "set"
-                    ? "bg-stone-900 text-white"
-                    : "bg-white border border-stone-300 text-stone-700"
+                    ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900"
+                    : "bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-300"
                 }`}
               >
                 Set completion date &amp; person
@@ -499,18 +499,18 @@ export function ChoreEditorModal({
             {historyMode === "set" ? (
               <div className="space-y-3 pt-1">
                 <div>
-                  <label className="block text-xs font-medium text-stone-600 mb-1">
+                  <label className="block text-xs font-medium text-stone-600 dark:text-stone-400 mb-1">
                     Date last completed
                   </label>
                   <input
                     type="date"
                     value={historyDate}
                     onChange={(e) => setHistoryDate(e.target.value)}
-                    className="px-3 py-1.5 rounded-xl bg-white border border-stone-300 text-sm"
+                    className="px-3 py-1.5 rounded-xl bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-stone-900 dark:text-stone-100 text-sm"
                   />
                 </div>
                 <div>
-                  <div className="text-xs font-medium text-stone-600 mb-1.5">Completed by</div>
+                  <div className="text-xs font-medium text-stone-600 dark:text-stone-400 mb-1.5">Completed by</div>
                   <AttributionSelector
                     users={users}
                     currentUserId={currentUserId}
@@ -525,22 +525,22 @@ export function ChoreEditorModal({
 
           {/* Delete Chore Zone */}
           {mode === "edit" && chore ? (
-            <div className="pt-2 border-t border-stone-200">
+            <div className="pt-2 border-t border-stone-200 dark:border-stone-800">
               {!confirmDelete ? (
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium text-red-700 hover:bg-red-50 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 cursor-pointer"
                 >
                   <Trash2 className="w-4 h-4" />
                   Delete this chore
                 </button>
               ) : (
-                <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 space-y-2.5">
-                  <div className="text-sm font-medium text-red-900">
+                <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/70 space-y-2.5">
+                  <div className="text-sm font-medium text-red-900 dark:text-red-200">
                     Delete &ldquo;{chore.name}&rdquo;?
                   </div>
-                  <p className="text-xs text-red-800">
+                  <p className="text-xs text-red-800 dark:text-red-300/90">
                     This permanently removes the chore
                     {chore.pairedChoreIds.length > 0
                       ? `, unlinks ${chore.pairedChoreIds.length} pairing${chore.pairedChoreIds.length === 1 ? "" : "s"},`
@@ -559,7 +559,7 @@ export function ChoreEditorModal({
                     <button
                       type="button"
                       onClick={() => setConfirmDelete(false)}
-                      className="px-3 py-1.5 rounded-xl text-xs font-medium text-stone-700 bg-white border border-stone-300 cursor-pointer"
+                      className="px-3 py-1.5 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-200 bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-700 cursor-pointer"
                     >
                       Cancel
                     </button>
@@ -570,18 +570,18 @@ export function ChoreEditorModal({
           ) : null}
 
           {/* Footer Buttons */}
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-100">
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-100 dark:border-stone-800">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 rounded-xl text-sm font-medium text-stone-600 hover:bg-stone-100 cursor-pointer"
+              className="px-4 py-2.5 rounded-xl text-sm font-medium text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="px-5 py-2.5 rounded-xl text-sm font-semibold bg-teal-700 hover:bg-teal-800 text-white shadow-xs disabled:opacity-50 cursor-pointer"
+              className="px-5 py-2.5 rounded-xl text-sm font-semibold bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white shadow-xs disabled:opacity-50 cursor-pointer"
             >
               {saving
                 ? "Saving..."

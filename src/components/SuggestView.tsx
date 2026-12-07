@@ -153,15 +153,15 @@ export function SuggestView({
   return (
     <div className="space-y-5">
       {/* Duration Filter Card */}
-      <div className="bg-white rounded-2xl border border-stone-200 shadow-xs p-4 sm:p-5 space-y-3">
+      <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 shadow-xs p-4 sm:p-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-teal-700" />
-            <span className="text-sm font-semibold text-stone-900">
+            <Clock className="w-4 h-4 text-teal-700 dark:text-teal-400" />
+            <span className="text-sm font-semibold text-stone-900 dark:text-stone-100">
               How much time do you have?
             </span>
           </div>
-          <span className="text-xs text-stone-500">
+          <span className="text-xs text-stone-500 dark:text-stone-400">
             {dueCandidates.length} due {dueCandidates.length === 1 ? "chore" : "chores"} matching
           </span>
         </div>
@@ -176,8 +176,8 @@ export function SuggestView({
                 onClick={() => handleSelectFilter(opt.maxMinutes)}
                 className={`px-3.5 py-2 rounded-xl text-sm font-medium transition cursor-pointer ${
                   active
-                    ? "bg-teal-700 text-white shadow-xs"
-                    : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+                    ? "bg-teal-700 dark:bg-teal-600 text-white shadow-xs"
+                    : "bg-stone-100 text-stone-700 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700"
                 }`}
               >
                 {opt.label}
@@ -189,26 +189,26 @@ export function SuggestView({
 
       {/* Suggestion Hero Card OR Caught Up State */}
       {activeSuggestion ? (
-        <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+        <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 shadow-sm overflow-hidden">
           <div className="p-5 sm:p-7 space-y-5">
             {/* Top metadata & Edit button */}
             <div className="flex items-start justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-teal-50 text-teal-800 border border-teal-200">
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-teal-50 text-teal-800 border border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800">
                   <Sparkles className="w-3.5 h-3.5" />
                   {activeSuggestion.isDue ? "Suggested Next" : "Get Ahead · Upcoming"}
                 </span>
 
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-stone-100 text-stone-800">
-                  <Clock className="w-3.5 h-3.5 text-stone-500" />
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-stone-100 text-stone-800 dark:bg-stone-800 dark:text-stone-200">
+                  <Clock className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400" />
                   {formatDuration(
                     activeSuggestion.chore.durationMinutes,
                     activeSuggestion.chore.isFullDay,
                   )}
                 </span>
 
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-stone-100 text-stone-800">
-                  <Repeat className="w-3.5 h-3.5 text-stone-500" />
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-stone-100 text-stone-800 dark:bg-stone-800 dark:text-stone-200">
+                  <Repeat className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400" />
                   {formatFrequency(
                     activeSuggestion.chore.frequencyValue,
                     activeSuggestion.chore.frequencyUnit,
@@ -216,7 +216,7 @@ export function SuggestView({
                 </span>
 
                 {activeSuggestion.partnerDidLast ? (
-                  <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/70">
                     Your turn!
                   </span>
                 ) : null}
@@ -225,7 +225,7 @@ export function SuggestView({
               <button
                 type="button"
                 onClick={() => onEditChore(activeSuggestion.chore, false)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-stone-600 hover:text-stone-900 bg-stone-100 hover:bg-stone-200 shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-stone-600 hover:text-stone-900 bg-stone-100 hover:bg-stone-200 dark:text-stone-300 dark:hover:text-stone-100 dark:bg-stone-800 dark:hover:bg-stone-700 shrink-0 cursor-pointer"
               >
                 <Edit3 className="w-3.5 h-3.5" />
                 Edit / Pair
@@ -234,14 +234,14 @@ export function SuggestView({
 
             {/* Chore Title & Status */}
             <div className="space-y-1.5">
-              <h2 className="text-2xl sm:text-3xl font-bold text-stone-900 tracking-tight">
+              <h2 className="text-2xl sm:text-3xl font-bold text-stone-900 dark:text-stone-100 tracking-tight">
                 {activeSuggestion.chore.name}
               </h2>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-stone-600">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-stone-600 dark:text-stone-400">
                 <span
                   className={
                     activeSuggestion.isDue && !activeSuggestion.neverCompleted
-                      ? "font-medium text-amber-700"
+                      ? "font-medium text-amber-700 dark:text-amber-400"
                       : ""
                   }
                 >
@@ -254,8 +254,8 @@ export function SuggestView({
 
             {/* Description / Checklist */}
             {activeSuggestion.chore.description ? (
-              <div className="p-4 rounded-xl bg-stone-50 border border-stone-200 text-sm text-stone-700 leading-relaxed">
-                <div className="text-xs font-semibold uppercase tracking-wide text-stone-500 mb-1">
+              <div className="p-4 rounded-xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-800 text-sm text-stone-700 dark:text-stone-300 leading-relaxed">
+                <div className="text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400 mb-1">
                   Includes
                 </div>
                 {activeSuggestion.chore.description}
@@ -264,24 +264,24 @@ export function SuggestView({
 
             {/* Due Match-Up Pairings Add-Ons */}
             {activeSuggestion.duePairedChores.length > 0 ? (
-              <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-3">
+              <div className="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Link2 className="w-4 h-4 text-amber-800" />
-                    <span className="text-sm font-semibold text-amber-950">
+                    <Link2 className="w-4 h-4 text-amber-800 dark:text-amber-400" />
+                    <span className="text-sm font-semibold text-amber-950 dark:text-amber-200">
                       Match-Up Also Due!
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => onEditChore(activeSuggestion.chore, true)}
-                    className="text-xs font-medium text-amber-800 hover:underline cursor-pointer"
+                    className="text-xs font-medium text-amber-800 dark:text-amber-300 hover:underline cursor-pointer"
                   >
                     Manage pairings
                   </button>
                 </div>
 
-                <p className="text-xs text-amber-900/80">
+                <p className="text-xs text-amber-900/80 dark:text-amber-300/80">
                   These paired chores are also due right now. Check any you want to knock out
                   together:
                 </p>
@@ -294,8 +294,8 @@ export function SuggestView({
                         key={paired.id}
                         className={`flex items-center justify-between gap-3 p-3 rounded-xl border transition cursor-pointer ${
                           checked
-                            ? "bg-white border-teal-500 ring-1 ring-teal-500"
-                            : "bg-white/80 border-amber-200 hover:bg-white"
+                            ? "bg-white dark:bg-stone-900 border-teal-500 ring-1 ring-teal-500"
+                            : "bg-white/80 dark:bg-stone-900/70 border-amber-200 dark:border-amber-800/50 hover:bg-white dark:hover:bg-stone-900"
                         }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
@@ -303,19 +303,19 @@ export function SuggestView({
                             type="checkbox"
                             checked={checked}
                             onChange={() => toggleAddOn(paired.id)}
-                            className="w-4 h-4 rounded border-stone-300 text-teal-700 focus:ring-teal-600"
+                            className="w-4 h-4 rounded border-stone-300 dark:border-stone-600 text-teal-700 focus:ring-teal-600"
                           />
                           <div className="min-w-0">
-                            <div className="text-sm font-medium text-stone-900 truncate">
+                            <div className="text-sm font-medium text-stone-900 dark:text-stone-100 truncate">
                               + {paired.name}
                             </div>
-                            <div className="text-xs text-stone-500">
+                            <div className="text-xs text-stone-500 dark:text-stone-400">
                               {formatFrequency(paired.frequencyValue, paired.frequencyUnit)} ·{" "}
                               {formatDueSummary(paired)}
                             </div>
                           </div>
                         </div>
-                        <span className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-100 text-amber-900 shrink-0">
+                        <span className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-200 shrink-0">
                           +{formatDuration(paired.durationMinutes, paired.isFullDay)}
                         </span>
                       </label>
@@ -324,7 +324,7 @@ export function SuggestView({
                 </div>
 
                 {selectedAddOnIds.length > 0 ? (
-                  <div className="text-xs font-medium text-teal-900 pt-0.5">
+                  <div className="text-xs font-medium text-teal-900 dark:text-teal-300 pt-0.5">
                     Combined estimated time:{" "}
                     <strong>
                       {formatDuration(
@@ -336,9 +336,9 @@ export function SuggestView({
                 ) : null}
               </div>
             ) : activeSuggestion.chore.pairedChoreIds.length > 0 ? (
-              <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-200 text-xs text-stone-600">
+              <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-800 text-xs text-stone-600 dark:text-stone-400">
                 <div className="flex items-center gap-2 min-w-0">
-                  <Link2 className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+                  <Link2 className="w-3.5 h-3.5 text-stone-400 dark:text-stone-500 shrink-0" />
                   <span className="truncate">
                     Paired with{" "}
                     {activeSuggestion.chore.pairedChoreIds
@@ -351,7 +351,7 @@ export function SuggestView({
                 <button
                   type="button"
                   onClick={() => onEditChore(activeSuggestion.chore, true)}
-                  className="text-teal-700 font-medium hover:underline shrink-0 cursor-pointer"
+                  className="text-teal-700 dark:text-teal-400 font-medium hover:underline shrink-0 cursor-pointer"
                 >
                   Edit pairings
                 </button>
@@ -359,8 +359,10 @@ export function SuggestView({
             ) : null}
 
             {/* Completed By Attribution */}
-            <div className="pt-2 border-t border-stone-100 space-y-2">
-              <div className="text-xs font-medium text-stone-500">Mark completed by:</div>
+            <div className="pt-2 border-t border-stone-100 dark:border-stone-800 space-y-2">
+              <div className="text-xs font-medium text-stone-500 dark:text-stone-400">
+                Mark completed by:
+              </div>
               <AttributionSelector
                 users={users}
                 currentUserId={currentUser.id}
@@ -375,7 +377,7 @@ export function SuggestView({
                 type="button"
                 disabled={completing}
                 onClick={handleCheckOff}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl text-base font-semibold bg-teal-700 hover:bg-teal-800 text-white shadow-sm transition disabled:opacity-50 cursor-pointer"
+                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl text-base font-semibold bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white shadow-sm transition disabled:opacity-50 cursor-pointer"
               >
                 <CheckCircle2 className="w-5 h-5" />
                 {completing
@@ -389,7 +391,7 @@ export function SuggestView({
                 <button
                   type="button"
                   onClick={() => setCursorIndex((prev) => (prev + 1) % activeList.length)}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl text-sm font-semibold bg-stone-100 hover:bg-stone-200 text-stone-800 transition cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl text-sm font-semibold bg-stone-100 hover:bg-stone-200 text-stone-800 dark:bg-stone-800 dark:hover:bg-stone-700 dark:text-stone-200 transition cursor-pointer"
                 >
                   <RefreshCw className="w-4 h-4" />
                   Suggest Another ({(cursorIndex % activeList.length) + 1}/{activeList.length})
@@ -399,15 +401,15 @@ export function SuggestView({
           </div>
         </div>
       ) : (
-        <div className="bg-white rounded-2xl border border-stone-200 shadow-xs p-8 text-center space-y-4">
-          <div className="w-12 h-12 rounded-2xl bg-teal-50 text-teal-700 flex items-center justify-center mx-auto">
+        <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 shadow-xs p-8 text-center space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-400 flex items-center justify-center mx-auto">
             <ThumbsUp className="w-6 h-6" />
           </div>
           <div className="space-y-1">
-            <h2 className="text-xl font-bold text-stone-900">
+            <h2 className="text-xl font-bold text-stone-900 dark:text-stone-100">
               All caught up for this time window!
             </h2>
-            <p className="text-sm text-stone-600 max-w-md mx-auto">
+            <p className="text-sm text-stone-600 dark:text-stone-400 max-w-md mx-auto">
               There are no overdue chores matching{" "}
               {maxMinutes === null ? "any duration" : `up to ${maxMinutes} minutes`} right now.
             </p>
@@ -420,7 +422,7 @@ export function SuggestView({
                   setIncludeUpcoming(true);
                   setCursorIndex(0);
                 }}
-                className="px-4 py-2.5 rounded-xl text-sm font-semibold bg-teal-700 hover:bg-teal-800 text-white cursor-pointer"
+                className="px-4 py-2.5 rounded-xl text-sm font-semibold bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white cursor-pointer"
               >
                 Get Ahead ({upcomingCandidates.length} upcoming)
               </button>
@@ -429,7 +431,7 @@ export function SuggestView({
               <button
                 type="button"
                 onClick={() => handleSelectFilter(null)}
-                className="px-4 py-2.5 rounded-xl text-sm font-medium bg-stone-100 hover:bg-stone-200 text-stone-800 cursor-pointer"
+                className="px-4 py-2.5 rounded-xl text-sm font-medium bg-stone-100 hover:bg-stone-200 text-stone-800 dark:bg-stone-800 dark:hover:bg-stone-700 dark:text-stone-200 cursor-pointer"
               >
                 Show All Time Budgets
               </button>

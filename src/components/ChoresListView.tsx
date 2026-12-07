@@ -137,22 +137,22 @@ export function ChoresListView({
   return (
     <div className="space-y-4">
       {/* Toolbar */}
-      <div className="bg-white rounded-2xl border border-stone-200 shadow-xs p-4 space-y-3">
+      <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 shadow-xs p-4 space-y-3">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-stone-400 dark:text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={`Search ${chores.length} chores...`}
-              className="w-full pl-9 pr-8 py-2 rounded-xl bg-stone-50 border border-stone-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600"
+              className="w-full pl-9 pr-8 py-2 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 text-sm focus:bg-white dark:focus:bg-stone-800 focus:outline-none focus:ring-2 focus:ring-teal-600 dark:focus:ring-teal-500"
             />
             {search ? (
               <button
                 type="button"
                 onClick={() => setSearch("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 cursor-pointer"
                 aria-label="Clear search"
               >
                 <X className="w-4 h-4" />
@@ -163,7 +163,7 @@ export function ChoresListView({
           <button
             type="button"
             onClick={onAddChore}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold bg-teal-700 hover:bg-teal-800 text-white shadow-xs shrink-0 cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white shadow-xs shrink-0 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             Add Chore
@@ -195,8 +195,8 @@ export function ChoresListView({
                 onClick={() => setStatusFilter(tab.id)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-medium transition cursor-pointer ${
                   statusFilter === tab.id
-                    ? "bg-stone-900 text-white"
-                    : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+                    ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900"
+                    : "bg-stone-100 text-stone-700 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700"
                 }`}
               >
                 {tab.label}
@@ -211,7 +211,7 @@ export function ChoresListView({
                 setMaxDuration(e.target.value === "any" ? null : Number(e.target.value))
               }
               aria-label="Filter by max duration"
-              className="px-2.5 py-1.5 rounded-xl bg-stone-50 border border-stone-200 text-xs font-medium text-stone-700"
+              className="px-2.5 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-xs font-medium text-stone-700 dark:text-stone-200"
             >
               {DURATION_FILTERS.map((opt) => (
                 <option
@@ -227,7 +227,7 @@ export function ChoresListView({
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortOption)}
               aria-label="Sort chores"
-              className="px-2.5 py-1.5 rounded-xl bg-stone-50 border border-stone-200 text-xs font-medium text-stone-700"
+              className="px-2.5 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-xs font-medium text-stone-700 dark:text-stone-200"
             >
               <option value="priority">Sort: Priority</option>
               <option value="name">Sort: Name (A–Z)</option>
@@ -240,8 +240,10 @@ export function ChoresListView({
 
       {/* Chore Rows */}
       {filteredItems.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-stone-200 p-8 text-center space-y-2">
-          <p className="text-sm font-medium text-stone-800">No chores match your filters.</p>
+        <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-8 text-center space-y-2">
+          <p className="text-sm font-medium text-stone-800 dark:text-stone-200">
+            No chores match your filters.
+          </p>
           <button
             type="button"
             onClick={() => {
@@ -249,7 +251,7 @@ export function ChoresListView({
               setStatusFilter("all");
               setMaxDuration(null);
             }}
-            className="text-xs font-medium text-teal-700 hover:underline cursor-pointer"
+            className="text-xs font-medium text-teal-700 dark:text-teal-400 hover:underline cursor-pointer"
           >
             Reset filters
           </button>
@@ -271,30 +273,32 @@ export function ChoresListView({
             return (
               <div
                 key={chore.id}
-                className="bg-white rounded-2xl border border-stone-200 shadow-2xs p-4 space-y-3"
+                className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 shadow-2xs p-4 space-y-3"
               >
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-semibold text-stone-900">{chore.name}</h3>
+                      <h3 className="font-semibold text-stone-900 dark:text-stone-100">
+                        {chore.name}
+                      </h3>
                       <span
                         className={`px-2 py-0.5 rounded-full text-xs font-medium ${
                           isDue
-                            ? "bg-amber-50 text-amber-800 border border-amber-200"
-                            : "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                            ? "bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/70"
+                            : "bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/70"
                         }`}
                       >
                         {formatDueSummary(chore)}
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-500">
-                      <span className="inline-flex items-center gap-1 font-medium text-stone-700">
-                        <Clock className="w-3.5 h-3.5 text-stone-400" />
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-500 dark:text-stone-400">
+                      <span className="inline-flex items-center gap-1 font-medium text-stone-700 dark:text-stone-300">
+                        <Clock className="w-3.5 h-3.5 text-stone-400 dark:text-stone-500" />
                         {formatDuration(chore.durationMinutes, chore.isFullDay)}
                       </span>
                       <span className="inline-flex items-center gap-1">
-                        <Repeat className="w-3.5 h-3.5 text-stone-400" />
+                        <Repeat className="w-3.5 h-3.5 text-stone-400 dark:text-stone-500" />
                         {formatFrequency(chore.frequencyValue, chore.frequencyUnit)}
                       </span>
                       <span>·</span>
@@ -302,7 +306,9 @@ export function ChoresListView({
                     </div>
 
                     {chore.description ? (
-                      <p className="text-xs text-stone-600 pt-0.5">{chore.description}</p>
+                      <p className="text-xs text-stone-600 dark:text-stone-400 pt-0.5">
+                        {chore.description}
+                      </p>
                     ) : null}
 
                     {/* Pairing pills with 1-tap unpair OR add pairing */}
@@ -313,16 +319,16 @@ export function ChoresListView({
                         return (
                           <span
                             key={pid}
-                            className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-0.5 rounded-full text-xs bg-teal-50 text-teal-900 border border-teal-200"
+                            className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-0.5 rounded-full text-xs bg-teal-50 text-teal-900 border border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800"
                           >
-                            <Link2 className="w-3 h-3 text-teal-700 shrink-0" />
+                            <Link2 className="w-3 h-3 text-teal-700 dark:text-teal-400 shrink-0" />
                             <span>Paired: {pairedChore.name}</span>
                             <button
                               type="button"
                               onClick={() => onQuickUnpair(chore.id, pid)}
                               title={`Unpair ${pairedChore.name}`}
                               aria-label={`Unpair ${pairedChore.name} from ${chore.name}`}
-                              className="p-0.5 rounded-full hover:bg-teal-200/70 text-teal-800 cursor-pointer"
+                              className="p-0.5 rounded-full hover:bg-teal-200/70 dark:hover:bg-teal-800/70 text-teal-800 dark:text-teal-300 cursor-pointer"
                             >
                               <X className="w-3 h-3" />
                             </button>
@@ -333,7 +339,7 @@ export function ChoresListView({
                       <button
                         type="button"
                         onClick={() => onEditChore(chore, true)}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs text-stone-500 hover:text-teal-800 hover:bg-stone-100 border border-dashed border-stone-300 cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs text-stone-500 dark:text-stone-400 hover:text-teal-800 dark:hover:text-teal-300 hover:bg-stone-100 dark:hover:bg-stone-800 border border-dashed border-stone-300 dark:border-stone-700 cursor-pointer"
                       >
                         <Link2 className="w-3 h-3" />
                         {chore.pairedChoreIds.length > 0 ? "+ Pair another" : "+ Pair chore"}
@@ -348,7 +354,7 @@ export function ChoresListView({
                       onClick={() =>
                         setCompletingChoreId(isPickingCompleter ? null : chore.id)
                       }
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-teal-700 hover:bg-teal-800 text-white cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white cursor-pointer"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       Check Off
@@ -357,7 +363,7 @@ export function ChoresListView({
                     <button
                       type="button"
                       onClick={() => onEditChore(chore, false)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-stone-100 hover:bg-stone-200 text-stone-700 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-stone-100 hover:bg-stone-200 text-stone-700 dark:bg-stone-800 dark:hover:bg-stone-700 dark:text-stone-200 cursor-pointer"
                       aria-label={`Edit ${chore.name}`}
                     >
                       <Edit3 className="w-3.5 h-3.5" />
@@ -369,7 +375,7 @@ export function ChoresListView({
                       onClick={() =>
                         setConfirmDeleteId(isConfirmingDelete ? null : chore.id)
                       }
-                      className="p-1.5 rounded-xl text-stone-400 hover:text-red-700 hover:bg-red-50 cursor-pointer"
+                      className="p-1.5 rounded-xl text-stone-400 hover:text-red-700 hover:bg-red-50 dark:text-stone-500 dark:hover:text-red-400 dark:hover:bg-red-950/50 cursor-pointer"
                       aria-label={`Delete ${chore.name}`}
                       title="Delete chore"
                     >
@@ -380,8 +386,8 @@ export function ChoresListView({
 
                 {/* Inline Quick Check-Off Drawer */}
                 {isPickingCompleter ? (
-                  <div className="pt-2.5 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-stone-600">
+                  <div className="pt-2.5 border-t border-stone-100 dark:border-stone-800 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-stone-600 dark:text-stone-400">
                       Who completed &ldquo;{chore.name}&rdquo;?
                     </span>
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -393,7 +399,7 @@ export function ChoresListView({
                           onClick={() =>
                             handleComplete(chore.id, { mode: "user", userId: u.id })
                           }
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-stone-900 hover:bg-stone-800 text-white cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-stone-900 hover:bg-stone-800 text-white dark:bg-stone-100 dark:hover:bg-stone-200 dark:text-stone-900 cursor-pointer"
                         >
                           <span
                             className="w-2 h-2 rounded-full"
@@ -406,14 +412,14 @@ export function ChoresListView({
                         type="button"
                         disabled={busyId === chore.id}
                         onClick={() => handleComplete(chore.id, { mode: "both" })}
-                        className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-teal-700 hover:bg-teal-800 text-white cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white cursor-pointer"
                       >
                         Both of us
                       </button>
                       <button
                         type="button"
                         onClick={() => setCompletingChoreId(null)}
-                        className="px-2.5 py-1.5 rounded-xl text-xs text-stone-500 hover:bg-stone-100 cursor-pointer"
+                        className="px-2.5 py-1.5 rounded-xl text-xs text-stone-500 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
                       >
                         Cancel
                       </button>
@@ -423,8 +429,8 @@ export function ChoresListView({
 
                 {/* Inline Delete Confirmation */}
                 {isConfirmingDelete ? (
-                  <div className="pt-2.5 border-t border-red-100 flex flex-wrap items-center justify-between gap-2 bg-red-50/60 -mx-4 -mb-4 px-4 py-3 rounded-b-2xl">
-                    <span className="text-xs font-medium text-red-900">
+                  <div className="pt-2.5 border-t border-red-100 dark:border-red-900/60 flex flex-wrap items-center justify-between gap-2 bg-red-50/60 dark:bg-red-950/40 -mx-4 -mb-4 px-4 py-3 rounded-b-2xl">
+                    <span className="text-xs font-medium text-red-900 dark:text-red-300">
                       Delete &ldquo;{chore.name}&rdquo;? Any pairings and history for this chore
                       will be removed.
                     </span>
@@ -440,7 +446,7 @@ export function ChoresListView({
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteId(null)}
-                        className="px-2.5 py-1.5 rounded-xl text-xs font-medium bg-white border border-stone-300 text-stone-700 cursor-pointer"
+                        className="px-2.5 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 cursor-pointer"
                       >
                         Cancel
                       </button>

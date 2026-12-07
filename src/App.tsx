@@ -4,9 +4,11 @@ import {
   Home,
   ListChecks,
   LogOut,
+  Moon,
   Plus,
   RotateCcw,
   Sparkles,
+  Sun,
   Users,
 } from "lucide-react";
 import type {
@@ -27,6 +29,7 @@ import { SuggestView } from "./components/SuggestView";
 import { ChoresListView } from "./components/ChoresListView";
 import { ChoreEditorModal } from "./components/ChoreEditorModal";
 import { HistoryView } from "./components/HistoryView";
+import { useTheme } from "./hooks/useTheme";
 
 type ActiveTab = "suggest" | "chores" | "history";
 
@@ -36,6 +39,7 @@ interface ToastState {
 }
 
 export default function App() {
+  const { isDark, toggleTheme } = useTheme();
   const [data, setData] = useState<BootstrapResponse | null>(null);
   const [activeUserId, setActiveUserId] = useState<string | null>(() => getStoredActiveUserId());
   const [loading, setLoading] = useState(true);
@@ -163,8 +167,10 @@ export default function App() {
 
   if (loading && !data) {
     return (
-      <div className="min-h-screen bg-stone-50 flex items-center justify-center p-4">
-        <div className="text-sm font-medium text-stone-500">Loading household chores...</div>
+      <div className="min-h-screen bg-stone-50 dark:bg-stone-950 flex items-center justify-center p-4">
+        <div className="text-sm font-medium text-stone-500 dark:text-stone-400">
+          Loading household chores...
+        </div>
       </div>
     );
   }
@@ -174,6 +180,8 @@ export default function App() {
       <LoginScreen
         errorCode={authState?.code}
         errorMessage={authState?.message}
+        isDark={isDark}
+        onToggleTheme={toggleTheme}
         onLoginSuccess={loadBootstrap}
         onRetry={loadBootstrap}
       />
@@ -181,16 +189,18 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-stone-50 pb-16">
+    <div className="min-h-screen bg-stone-50 dark:bg-stone-950 pb-16">
       {/* Top Header */}
-      <header className="bg-white border-b border-stone-200 sticky top-0 z-30">
+      <header className="bg-white dark:bg-stone-900 border-b border-stone-200 dark:border-stone-800 sticky top-0 z-30">
         <div className="max-w-3xl mx-auto px-4 py-3.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-teal-700 text-white flex items-center justify-center shadow-2xs shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-teal-700 dark:bg-teal-600 text-white flex items-center justify-center shadow-2xs shrink-0">
               <Home className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h1 className="font-bold text-stone-900 leading-tight">House Chores</h1>
+              <h1 className="font-bold text-stone-900 dark:text-stone-100 leading-tight">
+                House Chores
+              </h1>
               <div className="flex items-center gap-1 mt-0.5">
                 {data.users.map((u) => {
                   const active = u.id === currentUser.id;
@@ -201,8 +211,8 @@ export default function App() {
                       onClick={() => handleSelectActiveUser(u)}
                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium transition cursor-pointer ${
                         active
-                          ? "bg-stone-900 text-white"
-                          : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+                          ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900"
+                          : "bg-stone-100 text-stone-600 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700"
                       }`}
                       title={`Use app as ${u.displayName}`}
                     >
@@ -222,7 +232,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setEditorState({ mode: "create" })}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-teal-50 text-teal-800 hover:bg-teal-100 border border-teal-200 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-teal-50 text-teal-800 hover:bg-teal-100 border border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:hover:bg-teal-950 dark:border-teal-800 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span className="hidden sm:inline">New Chore</span>
@@ -234,7 +244,7 @@ export default function App() {
                 setIsFirstLoginPrompt(false);
                 setShowHouseholdModal(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-stone-100 hover:bg-stone-200 text-stone-700 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-stone-100 hover:bg-stone-200 text-stone-700 dark:bg-stone-800 dark:hover:bg-stone-700 dark:text-stone-200 cursor-pointer"
             >
               <Users className="w-4 h-4" />
               <span className="hidden sm:inline">Users</span>
@@ -242,8 +252,18 @@ export default function App() {
 
             <button
               type="button"
+              onClick={toggleTheme}
+              className="inline-flex items-center justify-center p-2 rounded-xl text-stone-500 hover:text-stone-800 hover:bg-stone-100 dark:text-stone-400 dark:hover:text-stone-100 dark:hover:bg-stone-800 cursor-pointer"
+              title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+              aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+            >
+              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+
+            <button
+              type="button"
               onClick={() => void handleLogout()}
-              className="inline-flex items-center justify-center p-2 rounded-xl text-stone-500 hover:text-stone-800 hover:bg-stone-100 cursor-pointer"
+              className="inline-flex items-center justify-center p-2 rounded-xl text-stone-500 hover:text-stone-800 hover:bg-stone-100 dark:text-stone-400 dark:hover:text-stone-100 dark:hover:bg-stone-800 cursor-pointer"
               title="Sign out"
               aria-label="Sign out"
             >
@@ -254,17 +274,17 @@ export default function App() {
 
         {/* Navigation Tabs */}
         <div className="max-w-3xl mx-auto px-4 pb-2.5">
-          <nav className="grid grid-cols-3 gap-1.5 bg-stone-100 p-1 rounded-xl">
+          <nav className="grid grid-cols-3 gap-1.5 bg-stone-100 dark:bg-stone-800/80 p-1 rounded-xl">
             <button
               type="button"
               onClick={() => setActiveTab("suggest")}
               className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-sm font-semibold transition cursor-pointer ${
                 activeTab === "suggest"
-                  ? "bg-white text-stone-900 shadow-2xs"
-                  : "text-stone-600 hover:text-stone-900"
+                  ? "bg-white text-stone-900 shadow-2xs dark:bg-stone-900 dark:text-stone-100"
+                  : "text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100"
               }`}
             >
-              <Sparkles className="w-4 h-4 text-teal-700" />
+              <Sparkles className="w-4 h-4 text-teal-700 dark:text-teal-400" />
               Suggest
             </button>
 
@@ -273,11 +293,11 @@ export default function App() {
               onClick={() => setActiveTab("chores")}
               className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-sm font-semibold transition cursor-pointer ${
                 activeTab === "chores"
-                  ? "bg-white text-stone-900 shadow-2xs"
-                  : "text-stone-600 hover:text-stone-900"
+                  ? "bg-white text-stone-900 shadow-2xs dark:bg-stone-900 dark:text-stone-100"
+                  : "text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100"
               }`}
             >
-              <ListChecks className="w-4 h-4 text-teal-700" />
+              <ListChecks className="w-4 h-4 text-teal-700 dark:text-teal-400" />
               All Chores ({data.chores.length})
             </button>
 
@@ -286,11 +306,11 @@ export default function App() {
               onClick={() => setActiveTab("history")}
               className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-sm font-semibold transition cursor-pointer ${
                 activeTab === "history"
-                  ? "bg-white text-stone-900 shadow-2xs"
-                  : "text-stone-600 hover:text-stone-900"
+                  ? "bg-white text-stone-900 shadow-2xs dark:bg-stone-900 dark:text-stone-100"
+                  : "text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100"
               }`}
             >
-              <History className="w-4 h-4 text-teal-700" />
+              <History className="w-4 h-4 text-teal-700 dark:text-teal-400" />
               History
             </button>
           </nav>
@@ -341,13 +361,13 @@ export default function App() {
       {/* Toast Notification */}
       {toast ? (
         <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 px-4 w-full max-w-md">
-          <div className="bg-stone-900 text-white rounded-2xl shadow-lg px-4 py-3 flex items-center justify-between gap-3 text-sm">
+          <div className="bg-stone-900 dark:bg-stone-800 border border-transparent dark:border-stone-700 text-white rounded-2xl shadow-lg px-4 py-3 flex items-center justify-between gap-3 text-sm">
             <span className="truncate">{toast.message}</span>
             {toast.undoCompletionIds?.length ? (
               <button
                 type="button"
                 onClick={handleQuickUndoToast}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-teal-300 font-semibold text-xs shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 dark:bg-stone-700 dark:hover:bg-stone-600 text-teal-300 font-semibold text-xs shrink-0 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 Undo

@@ -35,8 +35,8 @@ export function AttributionSelector({
               compact ? "px-2.5 py-1 text-xs" : "px-3 py-1.5 text-sm"
             } ${
               selected
-                ? "bg-stone-900 text-white shadow-xs"
-                : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+                ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 shadow-xs"
+                : "bg-stone-100 text-stone-700 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700"
             }`}
           >
             <span
@@ -58,8 +58,8 @@ export function AttributionSelector({
           compact ? "px-2.5 py-1 text-xs" : "px-3 py-1.5 text-sm"
         } ${
           value.mode === "both"
-            ? "bg-stone-900 text-white shadow-xs"
-            : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+            ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 shadow-xs"
+            : "bg-stone-100 text-stone-700 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700"
         }`}
       >
         <span>Both of us</span>
