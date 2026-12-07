@@ -27,9 +27,6 @@ export function HouseholdModal({
       ),
   );
 
-  const [partnerEmail, setPartnerEmail] = useState("");
-  const [partnerName, setPartnerName] = useState("");
-  const [partnerColor, setPartnerColor] = useState("#c2410c");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -54,15 +51,6 @@ export function HouseholdModal({
           });
           latestUsers = res.users;
         }
-      }
-
-      if (users.length < 2 && partnerEmail.trim() && partnerName.trim()) {
-        const res = await api.addPartner({
-          email: partnerEmail.trim(),
-          displayName: partnerName.trim(),
-          avatarColor: partnerColor,
-        });
-        latestUsers = res.users;
       }
 
       onUsersUpdated(latestUsers);
@@ -114,7 +102,7 @@ export function HouseholdModal({
                 displayName: u.displayName,
                 avatarColor: u.avatarColor,
               };
-              const isMe = u.id === currentUser.id;
+              const isSelectedOnDevice = u.id === currentUser.id;
 
               return (
                 <div
@@ -123,9 +111,11 @@ export function HouseholdModal({
                 >
                   <div className="flex items-center justify-between text-xs text-stone-500">
                     <span className="font-medium text-stone-700">
-                      {isMe ? "You (Signed in)" : `Household Member ${idx + 1}`}
+                      Household Member {idx + 1}
                     </span>
-                    <span className="truncate max-w-[200px]">{u.email}</span>
+                    {isSelectedOnDevice ? (
+                      <span className="text-teal-700 font-medium">Active on this device</span>
+                    ) : null}
                   </div>
 
                   <input
@@ -168,48 +158,6 @@ export function HouseholdModal({
                 </div>
               );
             })}
-
-            {users.length < 2 ? (
-              <div className="p-3.5 rounded-xl bg-amber-50/60 border border-amber-200 space-y-2.5">
-                <div className="text-xs font-medium text-amber-900">
-                  Pre-add 2nd Household Member (Optional)
-                </div>
-                <p className="text-xs text-amber-800/80">
-                  Add your partner&apos;s Cloudflare Access email now so you can assign chores to
-                  them before their first login.
-                </p>
-                <input
-                  type="text"
-                  value={partnerName}
-                  onChange={(e) => setPartnerName(e.target.value)}
-                  placeholder="Partner's display name"
-                  className="w-full px-3 py-2 rounded-lg bg-white border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600"
-                />
-                <input
-                  type="email"
-                  value={partnerEmail}
-                  onChange={(e) => setPartnerEmail(e.target.value)}
-                  placeholder="partner@example.com"
-                  className="w-full px-3 py-2 rounded-lg bg-white border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600"
-                />
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-stone-500 mr-1">Badge color:</span>
-                  {COLOR_OPTIONS.map((color) => (
-                    <button
-                      key={color}
-                      type="button"
-                      onClick={() => setPartnerColor(color)}
-                      className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer"
-                      style={{ backgroundColor: color }}
-                    >
-                      {partnerColor === color ? (
-                        <Check className="w-3.5 h-3.5 text-white" />
-                      ) : null}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : null}
           </div>
 
           <div className="flex justify-end gap-2 pt-1">

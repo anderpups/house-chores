@@ -82,10 +82,8 @@ export interface CompletionRecord {
 }
 
 export interface BootstrapResponse {
-  currentUser: HouseholdUser;
   users: HouseholdUser[];
   chores: Chore[];
-  devMode: boolean;
 }
 
 export interface ChoreScoreDetails {

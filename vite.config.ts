@@ -50,11 +50,9 @@ function localCloudflareWorkerApiPlugin(): Plugin {
 
           const env: Env = {
             DB: db,
-            DEV_AUTH_BYPASS: devVars.DEV_AUTH_BYPASS ?? "true",
-            DEV_USER_1_EMAIL: devVars.DEV_USER_1_EMAIL ?? "partner1@household.local",
-            DEV_USER_2_EMAIL: devVars.DEV_USER_2_EMAIL ?? "partner2@household.local",
-            TEAM_DOMAIN: devVars.TEAM_DOMAIN ?? "",
-            POLICY_AUD: devVars.POLICY_AUD ?? "",
+            AUTH_USERNAME: devVars.AUTH_USERNAME ?? "household",
+            AUTH_PASSWORD: devVars.AUTH_PASSWORD ?? "chores",
+            AUTH_SECRET: devVars.AUTH_SECRET ?? "",
           };
 
           const protocol = "http";
@@ -94,7 +92,15 @@ function localCloudflareWorkerApiPlugin(): Plugin {
           const response: Response = await workerMod.app.fetch(request, env, ctx);
 
           res.statusCode = response.status;
-          response.headers.forEach((v, k) => res.setHeader(k, v));
+          const setCookies = response.headers.getSetCookie?.() ?? [];
+          response.headers.forEach((v, k) => {
+            if (k.toLowerCase() !== "set-cookie") {
+              res.setHeader(k, v);
+            }
+          });
+          if (setCookies.length > 0) {
+            res.setHeader("Set-Cookie", setCookies);
+          }
           const respBuf = Buffer.from(await response.arrayBuffer());
           res.end(respBuf);
         } catch (err) {

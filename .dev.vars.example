@@ -1,10 +1,10 @@
 # Local development ONLY — never commit .dev.vars to Git!
-# When DEV_AUTH_BYPASS=true, the app skips Cloudflare Access JWT verification locally
-# and lets you switch between your two household users directly from the header bar.
-DEV_AUTH_BYPASS=true
-DEV_USER_1_EMAIL=partner1@household.local
-DEV_USER_2_EMAIL=partner2@household.local
+# Shared household login credentials (required once per device/browser).
+# In production, set AUTH_USERNAME and AUTH_PASSWORD as Worker Secrets in Cloudflare Dashboard
+# or via `wrangler secret put AUTH_USERNAME` and `wrangler secret put AUTH_PASSWORD`.
+AUTH_USERNAME=household
+AUTH_PASSWORD=chores
 
-# Production Cloudflare Access settings (configure in Cloudflare Dashboard -> Worker -> Settings -> Variables and Secrets):
-TEAM_DOMAIN=
-POLICY_AUD=
+# Optional: custom secret for signing persistent session cookies.
+# If omitted, a signing key is derived from AUTH_USERNAME + AUTH_PASSWORD automatically.
+AUTH_SECRET=

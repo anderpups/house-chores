@@ -3,40 +3,62 @@ import { app } from "../worker/app";
 import { createLocalD1Database } from "../scripts/local-d1";
 import type { BootstrapResponse, Chore, CompletionRecord } from "../src/shared/types";
 
-function makeDevEnv(db = createLocalD1Database(":memory:")): Env {
+function makeTestEnv(db = createLocalD1Database(":memory:")): Env {
   return {
     DB: db,
-    DEV_AUTH_BYPASS: "true",
-    DEV_USER_1_EMAIL: "alex@house.local",
-    DEV_USER_2_EMAIL: "sam@house.local",
-    TEAM_DOMAIN: "",
-    POLICY_AUD: "",
+    AUTH_USERNAME: "household",
+    AUTH_PASSWORD: "secret-password",
+    AUTH_SECRET: "",
   };
+}
+
+async function loginAndGetCookie(env: Env): Promise<string> {
+  const res = await app.fetch(
+    new Request("http://localhost/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: env.AUTH_USERNAME,
+        password: env.AUTH_PASSWORD,
+      }),
+    }),
+    env,
+  );
+  expect(res.status).toBe(200);
+  const setCookie = res.headers.get("set-cookie");
+  expect(setCookie).toBeTruthy();
+  return setCookie!.split(";")[0];
 }
 
 async function callApi<T>(
   env: Env,
   path: string,
   init?: RequestInit,
-  devEmail = "alex@house.local",
-): Promise<{ status: number; body: T }> {
+  cookie?: string,
+): Promise<{ status: number; body: T; headers: Headers }> {
   const headers = new Headers(init?.headers);
   if (init?.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  if (devEmail) {
-    headers.set("X-Dev-User-Email", devEmail);
+  if (cookie) {
+    headers.set("Cookie", cookie);
   }
   const req = new Request(`http://localhost${path}`, { ...init, headers });
   const res = await app.fetch(req, env);
   const body = (await res.json()) as T;
-  return { status: res.status, body };
+  return { status: res.status, body, headers: res.headers };
 }
 
 describe("Worker API & D1 integration", () => {
   it("auto-seeds 52 chores, room-dusting descriptions, and 3 symmetric pairings on first request", async () => {
-    const env = makeDevEnv();
-    const { status, body } = await callApi<BootstrapResponse>(env, "/api/bootstrap");
+    const env = makeTestEnv();
+    const cookie = await loginAndGetCookie(env);
+    const { status, body } = await callApi<BootstrapResponse>(
+      env,
+      "/api/bootstrap",
+      undefined,
+      cookie,
+    );
 
     expect(status).toBe(200);
     expect(body.users).toHaveLength(2);
@@ -55,67 +77,114 @@ describe("Worker API & D1 integration", () => {
     expect(washSheets.pairedChoreIds).toEqual(["rotate-mattress"]);
   });
 
-  it("enforces Cloudflare Access lock-down in production mode and blocks a 3rd household user", async () => {
+  it("enforces shared username/password login with persistent session cookies and logout", async () => {
     const db = createLocalD1Database(":memory:");
 
-    // Unconfigured production mode -> 503 ACCESS_SETUP_REQUIRED
-    const unconfiguredProd: Env = {
+    // Unconfigured credentials -> 503 AUTH_SETUP_REQUIRED
+    const unconfiguredEnv: Env = {
       DB: db,
-      DEV_AUTH_BYPASS: "false",
-      DEV_USER_1_EMAIL: "",
-      DEV_USER_2_EMAIL: "",
-      TEAM_DOMAIN: "",
-      POLICY_AUD: "",
+      AUTH_USERNAME: "",
+      AUTH_PASSWORD: "",
+      AUTH_SECRET: "",
     };
-    const res503 = await app.fetch(new Request("http://localhost/api/bootstrap"), unconfiguredProd);
+    const res503 = await app.fetch(new Request("http://localhost/api/bootstrap"), unconfiguredEnv);
     expect(res503.status).toBe(503);
     const json503 = (await res503.json()) as { code: string };
-    expect(json503.code).toBe("ACCESS_SETUP_REQUIRED");
+    expect(json503.code).toBe("AUTH_SETUP_REQUIRED");
 
-    // Configured production mode without JWT -> 403 MISSING_ACCESS_TOKEN
-    const configuredProd: Env = {
-      ...unconfiguredProd,
-      TEAM_DOMAIN: "https://example.cloudflareaccess.com",
-      POLICY_AUD: "aud123",
-    };
-    const res403 = await app.fetch(new Request("http://localhost/api/bootstrap"), configuredProd);
-    expect(res403.status).toBe(403);
+    // Configured credentials without session cookie -> 401 UNAUTHORIZED
+    const env = makeTestEnv(db);
+    const res401 = await app.fetch(new Request("http://localhost/api/bootstrap"), env);
+    expect(res401.status).toBe(401);
+    const json401 = (await res401.json()) as { code: string };
+    expect(json401.code).toBe("UNAUTHORIZED");
 
-    // 3rd user rejected when 2 users already exist
-    const devEnv = makeDevEnv(db);
-    await callApi(devEnv, "/api/bootstrap");
-    const intruder = await callApi<{ code: string }>(
-      devEnv,
+    // Invalid password -> 401 INVALID_CREDENTIALS
+    const badLogin = await callApi<{ code: string }>(env, "/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username: "household", password: "wrong-password" }),
+    });
+    expect(badLogin.status).toBe(401);
+    expect(badLogin.body.code).toBe("INVALID_CREDENTIALS");
+
+    // Valid login (case-insensitive username) -> 200 + persistent HttpOnly cookie
+    const goodLogin = await callApi<{ ok: boolean }>(env, "/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username: "Household", password: "secret-password" }),
+    });
+    expect(goodLogin.status).toBe(200);
+    expect(goodLogin.body.ok).toBe(true);
+    const setCookie = goodLogin.headers.get("set-cookie") ?? "";
+    expect(setCookie).toContain("chore_tracker_session=");
+    expect(setCookie).toContain("HttpOnly");
+    expect(setCookie).toContain("SameSite=Lax");
+    expect(setCookie).toContain("Max-Age=34560000");
+
+    const cookiePair = setCookie.split(";")[0];
+
+    // Authenticated bootstrap succeeds and refreshes the persistent cookie
+    const boot = await callApi<BootstrapResponse>(env, "/api/bootstrap", undefined, cookiePair);
+    expect(boot.status).toBe(200);
+    expect(boot.headers.get("set-cookie")).toContain("Max-Age=34560000");
+
+    // Tampered cookie -> 401
+    const tampered = await callApi<{ code: string }>(
+      env,
       "/api/bootstrap",
       undefined,
-      "stranger@outside.com",
+      `${cookiePair}tampered`,
     );
-    expect(intruder.status).toBe(403);
-    expect(intruder.body.code).toBe("HOUSEHOLD_FULL");
+    expect(tampered.status).toBe(401);
+
+    // Changing the configured password invalidates old sessions
+    const rotatedEnv: Env = { ...env, AUTH_PASSWORD: "new-password" };
+    const afterRotate = await callApi<{ code: string }>(
+      rotatedEnv,
+      "/api/bootstrap",
+      undefined,
+      cookiePair,
+    );
+    expect(afterRotate.status).toBe(401);
+
+    // Logout clears the session cookie
+    const logoutRes = await callApi<{ ok: boolean }>(
+      env,
+      "/api/auth/logout",
+      { method: "POST" },
+      cookiePair,
+    );
+    expect(logoutRes.status).toBe(200);
+    expect(logoutRes.headers.get("set-cookie")).toContain("Max-Age=0");
   });
 
   it("supports creating, editing all fields, pairing/unpairing symmetrically, and deleting chores", async () => {
-    const env = makeDevEnv();
-    const boot = await callApi<BootstrapResponse>(env, "/api/bootstrap");
+    const env = makeTestEnv();
+    const cookie = await loginAndGetCookie(env);
+    const boot = await callApi<BootstrapResponse>(env, "/api/bootstrap", undefined, cookie);
     const user1 = boot.body.users[0];
 
     // 1. Add a new chore paired with Wash Towels
-    const createRes = await callApi<{ chore: Chore; chores: Chore[] }>(env, "/api/chores", {
-      method: "POST",
-      body: JSON.stringify({
-        name: "Wash Bath Mats",
-        description: "Shake outside before washing",
-        durationMinutes: 10,
-        isFullDay: false,
-        frequencyValue: 4,
-        frequencyUnit: "weeks",
-        pairedChoreIds: ["wash-towels"],
-        initialLastCompleted: {
-          completedAt: "2026-12-01T12:00:00.000Z",
-          attributedTo: { mode: "user", userId: user1.id },
-        },
-      }),
-    });
+    const createRes = await callApi<{ chore: Chore; chores: Chore[] }>(
+      env,
+      "/api/chores",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          name: "Wash Bath Mats",
+          description: "Shake outside before washing",
+          durationMinutes: 10,
+          isFullDay: false,
+          frequencyValue: 4,
+          frequencyUnit: "weeks",
+          pairedChoreIds: ["wash-towels"],
+          initialLastCompleted: {
+            completedAt: "2026-12-01T12:00:00.000Z",
+            attributedTo: { mode: "user", userId: user1.id },
+          },
+        }),
+      },
+      cookie,
+    );
 
     expect(createRes.status).toBe(201);
     expect(createRes.body.chores).toHaveLength(53);
@@ -143,6 +212,7 @@ describe("Worker API & D1 integration", () => {
           lastCompletedOverride: { mode: "reset" },
         }),
       },
+      cookie,
     );
 
     expect(editRes.status).toBe(200);
@@ -163,6 +233,7 @@ describe("Worker API & D1 integration", () => {
       env,
       `/api/chores/${created.id}/pairings/clean-shower`,
       { method: "DELETE" },
+      cookie,
     );
     expect(unpairRes.status).toBe(200);
     expect(unpairRes.body.chores.find((c) => c.id === created.id)!.pairedChoreIds).toEqual([]);
@@ -176,6 +247,7 @@ describe("Worker API & D1 integration", () => {
         method: "POST",
         body: JSON.stringify({ targetChoreId: "wash-towels" }),
       },
+      cookie,
     );
     expect(pairRes.status).toBe(200);
     expect(pairRes.body.chores.find((c) => c.id === "wash-towels")!.pairedChoreIds).toContain(
@@ -183,17 +255,21 @@ describe("Worker API & D1 integration", () => {
     );
 
     // 5. Delete chore cascades pairings cleanly
-    const delRes = await callApi<{ chores: Chore[] }>(env, `/api/chores/${created.id}`, {
-      method: "DELETE",
-    });
+    const delRes = await callApi<{ chores: Chore[] }>(
+      env,
+      `/api/chores/${created.id}`,
+      { method: "DELETE" },
+      cookie,
+    );
     expect(delRes.status).toBe(200);
     expect(delRes.body.chores).toHaveLength(52);
     expect(delRes.body.chores.find((c) => c.id === "wash-towels")!.pairedChoreIds).toEqual([]);
   });
 
   it("completes bundled chores, tracks 'Both' attribution, lists history, and undoes accurately", async () => {
-    const env = makeDevEnv();
-    const boot = await callApi<BootstrapResponse>(env, "/api/bootstrap");
+    const env = makeTestEnv();
+    const cookie = await loginAndGetCookie(env);
+    const boot = await callApi<BootstrapResponse>(env, "/api/bootstrap", undefined, cookie);
     const [user1, user2] = boot.body.users;
 
     // Complete Wash Sheets + Rotate Mattress together as User 2
@@ -208,6 +284,7 @@ describe("Worker API & D1 integration", () => {
           completedAt: "2026-12-06T15:00:00.000Z",
         }),
       },
+      cookie,
     );
     expect(comp1.status).toBe(201);
     expect(comp1.body.completionIds).toHaveLength(2);
@@ -228,6 +305,7 @@ describe("Worker API & D1 integration", () => {
           completedAt: "2026-12-06T16:00:00.000Z",
         }),
       },
+      cookie,
     );
     expect(compBoth.status).toBe(201);
     expect(compBoth.body.chores.find((c) => c.id === "wash-siding")!.lastCompletedByBoth).toBe(
@@ -246,9 +324,15 @@ describe("Worker API & D1 integration", () => {
           completedAt: "2026-12-21T15:00:00.000Z",
         }),
       },
+      cookie,
     );
 
-    const historyRes = await callApi<{ completions: CompletionRecord[] }>(env, "/api/completions");
+    const historyRes = await callApi<{ completions: CompletionRecord[] }>(
+      env,
+      "/api/completions",
+      undefined,
+      cookie,
+    );
     expect(historyRes.body.completions).toHaveLength(4);
     expect(historyRes.body.completions[0].canUndo).toBe(true);
 
@@ -256,6 +340,7 @@ describe("Worker API & D1 integration", () => {
       env,
       `/api/completions/${comp2.body.completionIds[0]}/undo`,
       { method: "POST" },
+      cookie,
     );
     expect(undoRes.status).toBe(200);
     const restoredSheets = undoRes.body.chores.find((c) => c.id === "wash-sheets")!;

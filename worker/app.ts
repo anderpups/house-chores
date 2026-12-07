@@ -1,6 +1,17 @@
 import { Hono } from "hono";
 import { ensureDatabaseInitialized, normalizePairEdge } from "./db/seed";
-import { authMiddleware, mapUserRow, type AuthVariables } from "./middleware/auth";
+import {
+  authMiddleware,
+  buildClearSessionCookieHeader,
+  buildSessionCookieHeader,
+  createSessionToken,
+  ensureDefaultHouseholdUsers,
+  getConfiguredCredentials,
+  isSecureRequest,
+  mapUserRow,
+  timingSafeEqualStrings,
+  type AuthVariables,
+} from "./middleware/auth";
 import { computeNextDueAt } from "../src/shared/scheduling";
 import type {
   Chore,
@@ -203,20 +214,68 @@ app.use("/api/*", async (c, next) => {
 
 app.use("/api/*", authMiddleware);
 
+app.post("/api/auth/login", async (c) => {
+  const creds = getConfiguredCredentials(c.env);
+  if (!creds) {
+    return c.json(
+      {
+        code: "AUTH_SETUP_REQUIRED",
+        error:
+          "Shared login credentials (AUTH_USERNAME and AUTH_PASSWORD) must be configured on the Worker.",
+      },
+      503,
+    );
+  }
+
+  let body: { username?: unknown; password?: unknown };
+  try {
+    body = await c.req.json<{ username?: unknown; password?: unknown }>();
+  } catch {
+    return c.json({ error: "Invalid login payload." }, 400);
+  }
+
+  const username = typeof body.username === "string" ? body.username.trim() : "";
+  const password = typeof body.password === "string" ? body.password : "";
+
+  if (!username || !password) {
+    return c.json({ error: "Username and password are required." }, 400);
+  }
+
+  const [userOk, passOk] = await Promise.all([
+    timingSafeEqualStrings(username.toLowerCase(), creds.username.toLowerCase()),
+    timingSafeEqualStrings(password, creds.password),
+  ]);
+
+  if (!userOk || !passOk) {
+    return c.json({ code: "INVALID_CREDENTIALS", error: "Invalid username or password." }, 401);
+  }
+
+  const token = await createSessionToken(creds.secret);
+  c.header("Set-Cookie", buildSessionCookieHeader(token, isSecureRequest(c)));
+  return c.json({ ok: true });
+});
+
+app.post("/api/auth/logout", (c) => {
+  c.header("Set-Cookie", buildClearSessionCookieHeader(isSecureRequest(c)));
+  return c.json({ ok: true });
+});
+
 app.get("/api/bootstrap", async (c) => {
+  await ensureDefaultHouseholdUsers(c.env.DB);
   const [users, chores] = await Promise.all([
     loadHouseholdUsers(c.env.DB),
     loadAllChoresWithPairings(c.env.DB),
   ]);
 
-  const currentUser =
-    users.find((u) => u.id === c.get("currentUser").id) ?? c.get("currentUser");
+  // Slide the persistent session cookie so a one-time login stays active indefinitely
+  const token = c.get("sessionToken");
+  if (token) {
+    c.header("Set-Cookie", buildSessionCookieHeader(token, isSecureRequest(c)));
+  }
 
   return c.json({
-    currentUser,
     users,
     chores,
-    devMode: c.get("devMode"),
   });
 });
 
@@ -250,42 +309,6 @@ app.patch("/api/users/:id", async (c) => {
 
   const users = await loadHouseholdUsers(c.env.DB);
   return c.json({ users });
-});
-
-app.post("/api/users/partner", async (c) => {
-  const body = await c.req.json<{ email?: unknown; displayName?: unknown; avatarColor?: unknown }>();
-  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-  const displayName = typeof body.displayName === "string" ? body.displayName.trim() : "";
-
-  if (!email || !email.includes("@")) {
-    return c.json({ error: "A valid partner email address is required." }, 400);
-  }
-  if (!displayName || displayName.length > 50) {
-    return c.json({ error: "Partner display name must be between 1 and 50 characters." }, 400);
-  }
-
-  const currentUsers = await loadHouseholdUsers(c.env.DB);
-  if (currentUsers.length >= 2) {
-    return c.json({ error: "Both household user slots are already configured." }, 400);
-  }
-  if (currentUsers.some((u) => u.email === email)) {
-    return c.json({ error: "That email is already registered." }, 400);
-  }
-
-  const avatarColor =
-    typeof body.avatarColor === "string" && /^#[0-9a-fA-F]{6}$/.test(body.avatarColor)
-      ? body.avatarColor
-      : "#c2410c";
-
-  await c.env.DB.prepare(
-    `INSERT INTO users (id, email, display_name, avatar_color, name_confirmed, created_at)
-     VALUES (?, ?, ?, ?, 1, ?)`,
-  )
-    .bind(crypto.randomUUID(), email, displayName, avatarColor, new Date().toISOString())
-    .run();
-
-  const users = await loadHouseholdUsers(c.env.DB);
-  return c.json({ users }, 201);
 });
 
 app.post("/api/chores", async (c) => {

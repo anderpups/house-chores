@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   History,
   Home,
   ListChecks,
+  LogOut,
   Plus,
   RotateCcw,
   Sparkles,
@@ -14,8 +15,13 @@ import type {
   CompletionAttribution,
   HouseholdUser,
 } from "./shared/types";
-import { api, ApiError, setStoredDevEmail } from "./api/client";
-import { AccessSetupScreen } from "./components/AccessSetupScreen";
+import {
+  api,
+  ApiError,
+  getStoredActiveUserId,
+  setStoredActiveUserId,
+} from "./api/client";
+import { LoginScreen } from "./components/LoginScreen";
 import { HouseholdModal } from "./components/HouseholdModal";
 import { SuggestView } from "./components/SuggestView";
 import { ChoresListView } from "./components/ChoresListView";
@@ -31,10 +37,9 @@ interface ToastState {
 
 export default function App() {
   const [data, setData] = useState<BootstrapResponse | null>(null);
+  const [activeUserId, setActiveUserId] = useState<string | null>(() => getStoredActiveUserId());
   const [loading, setLoading] = useState(true);
-  const [accessError, setAccessError] = useState<{ code?: string; message: string } | null>(
-    null,
-  );
+  const [authState, setAuthState] = useState<{ code?: string; message?: string } | null>(null);
   const [activeTab, setActiveTab] = useState<ActiveTab>("suggest");
   const [showHouseholdModal, setShowHouseholdModal] = useState(false);
   const [isFirstLoginPrompt, setIsFirstLoginPrompt] = useState(false);
@@ -59,19 +64,28 @@ export default function App() {
 
   const loadBootstrap = useCallback(async () => {
     setLoading(true);
-    setAccessError(null);
+    setAuthState(null);
     try {
       const res = await api.getBootstrap();
       setData(res);
-      if (!res.currentUser.nameConfirmed && !res.devMode) {
+
+      const storedId = getStoredActiveUserId();
+      const matched = res.users.find((u) => u.id === storedId) ?? res.users[0];
+      if (matched) {
+        setActiveUserId(matched.id);
+        setStoredActiveUserId(matched.id);
+      }
+
+      if (res.users.length > 0 && res.users.every((u) => !u.nameConfirmed)) {
         setIsFirstLoginPrompt(true);
         setShowHouseholdModal(true);
       }
     } catch (err) {
-      if (err instanceof ApiError && (err.status === 403 || err.status === 503)) {
-        setAccessError({ code: err.code, message: err.message });
+      setData(null);
+      if (err instanceof ApiError && (err.status === 401 || err.status === 503)) {
+        setAuthState({ code: err.code ?? "UNAUTHORIZED", message: err.message });
       } else {
-        setAccessError({
+        setAuthState({
           message: err instanceof Error ? err.message : "Failed to load application data.",
         });
       }
@@ -84,9 +98,23 @@ export default function App() {
     void loadBootstrap();
   }, [loadBootstrap]);
 
-  async function handleSwitchDevUser(user: HouseholdUser) {
-    setStoredDevEmail(user.email);
-    await loadBootstrap();
+  const currentUser = useMemo<HouseholdUser | null>(() => {
+    if (!data || data.users.length === 0) return null;
+    return data.users.find((u) => u.id === activeUserId) ?? data.users[0];
+  }, [data, activeUserId]);
+
+  function handleSelectActiveUser(user: HouseholdUser) {
+    setActiveUserId(user.id);
+    setStoredActiveUserId(user.id);
+  }
+
+  async function handleLogout() {
+    try {
+      await api.logout();
+    } finally {
+      setData(null);
+      setAuthState({ code: "UNAUTHORIZED" });
+    }
   }
 
   async function handleCompleteChores(
@@ -141,11 +169,12 @@ export default function App() {
     );
   }
 
-  if (accessError || !data) {
+  if (authState || !data || !currentUser) {
     return (
-      <AccessSetupScreen
-        errorCode={accessError?.code}
-        errorMessage={accessError?.message ?? "Unable to connect"}
+      <LoginScreen
+        errorCode={authState?.code}
+        errorMessage={authState?.message}
+        onLoginSuccess={loadBootstrap}
         onRetry={loadBootstrap}
       />
     );
@@ -153,52 +182,43 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-stone-50 pb-16">
-      {/* Local Dev Mode User Switcher Banner */}
-      {data.devMode ? (
-        <div className="bg-stone-900 text-stone-200 text-xs px-4 py-2">
-          <div className="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-2">
-            <span className="text-stone-400">
-              Local Dev Mode — simulate signed-in Cloudflare Access user:
-            </span>
-            <div className="flex items-center gap-1.5">
-              {data.users.map((u) => {
-                const active = u.id === data.currentUser.id;
-                return (
-                  <button
-                    key={u.id}
-                    type="button"
-                    onClick={() => handleSwitchDevUser(u)}
-                    className={`px-2.5 py-1 rounded-lg font-medium transition cursor-pointer ${
-                      active
-                        ? "bg-teal-600 text-white"
-                        : "bg-stone-800 text-stone-300 hover:bg-stone-700"
-                    }`}
-                  >
-                    {u.displayName}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      ) : null}
-
       {/* Top Header */}
       <header className="bg-white border-b border-stone-200 sticky top-0 z-30">
         <div className="max-w-3xl mx-auto px-4 py-3.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-teal-700 text-white flex items-center justify-center shadow-2xs">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-teal-700 text-white flex items-center justify-center shadow-2xs shrink-0">
               <Home className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h1 className="font-bold text-stone-900 leading-tight">House Chores</h1>
-              <p className="text-xs text-stone-500">
-                Signed in as <strong className="text-stone-700">{data.currentUser.displayName}</strong>
-              </p>
+              <div className="flex items-center gap-1 mt-0.5">
+                {data.users.map((u) => {
+                  const active = u.id === currentUser.id;
+                  return (
+                    <button
+                      key={u.id}
+                      type="button"
+                      onClick={() => handleSelectActiveUser(u)}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium transition cursor-pointer ${
+                        active
+                          ? "bg-stone-900 text-white"
+                          : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+                      }`}
+                      title={`Use app as ${u.displayName}`}
+                    >
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: u.avatarColor }}
+                      />
+                      <span className="truncate max-w-[90px]">{u.displayName}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setEditorState({ mode: "create" })}
@@ -218,6 +238,16 @@ export default function App() {
             >
               <Users className="w-4 h-4" />
               <span className="hidden sm:inline">Users</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleLogout()}
+              className="inline-flex items-center justify-center p-2 rounded-xl text-stone-500 hover:text-stone-800 hover:bg-stone-100 cursor-pointer"
+              title="Sign out"
+              aria-label="Sign out"
+            >
+              <LogOut className="w-4 h-4" />
             </button>
           </div>
         </div>
@@ -273,7 +303,7 @@ export default function App() {
           <SuggestView
             chores={data.chores}
             users={data.users}
-            currentUser={data.currentUser}
+            currentUser={currentUser}
             onCompleteChores={handleCompleteChores}
             onEditChore={(chore, focusPairings) =>
               setEditorState({ mode: "edit", chore, focusPairings })
@@ -285,7 +315,7 @@ export default function App() {
           <ChoresListView
             chores={data.chores}
             users={data.users}
-            currentUser={data.currentUser}
+            currentUser={currentUser}
             onAddChore={() => setEditorState({ mode: "create" })}
             onEditChore={(chore, focusPairings) =>
               setEditorState({ mode: "edit", chore, focusPairings })
@@ -330,16 +360,12 @@ export default function App() {
       {/* Household Names Modal */}
       {showHouseholdModal ? (
         <HouseholdModal
-          currentUser={data.currentUser}
+          currentUser={currentUser}
           users={data.users}
           isFirstLoginPrompt={isFirstLoginPrompt}
           onClose={() => setShowHouseholdModal(false)}
           onUsersUpdated={(users) => {
-            const updatedCurrent =
-              users.find((u) => u.id === data.currentUser.id) ?? data.currentUser;
-            setData((prev) =>
-              prev ? { ...prev, users, currentUser: updatedCurrent } : prev,
-            );
+            setData((prev) => (prev ? { ...prev, users } : prev));
             showToast({ message: "Saved household member names" });
           }}
         />
@@ -352,7 +378,7 @@ export default function App() {
           chore={editorState.chore}
           allChores={data.chores}
           users={data.users}
-          currentUserId={data.currentUser.id}
+          currentUserId={currentUser.id}
           focusPairings={editorState.focusPairings}
           onClose={() => setEditorState(null)}
           onChoresChanged={(chores, message) => {

@@ -15,7 +15,6 @@
   },
   "dependencies": {
     "hono": "^4.10.0",
-    "jose": "^6.1.0",
     "lucide-react": "^0.545.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"

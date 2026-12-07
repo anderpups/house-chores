@@ -8,19 +8,19 @@ import type {
   UpdateChoreInput,
 } from "../shared/types";
 
-const DEV_USER_STORAGE_KEY = "chore_tracker_dev_email";
+const ACTIVE_USER_STORAGE_KEY = "chore_tracker_active_user_id";
 
-export function getStoredDevEmail(): string | null {
+export function getStoredActiveUserId(): string | null {
   try {
-    return localStorage.getItem(DEV_USER_STORAGE_KEY);
+    return localStorage.getItem(ACTIVE_USER_STORAGE_KEY);
   } catch {
     return null;
   }
 }
 
-export function setStoredDevEmail(email: string): void {
+export function setStoredActiveUserId(userId: string): void {
   try {
-    localStorage.setItem(DEV_USER_STORAGE_KEY, email);
+    localStorage.setItem(ACTIVE_USER_STORAGE_KEY, userId);
   } catch {
     // ignore storage failures
   }
@@ -43,13 +43,9 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
     headers.set("Content-Type", "application/json");
   }
 
-  const devEmail = getStoredDevEmail();
-  if (devEmail) {
-    headers.set("X-Dev-User-Email", devEmail);
-  }
-
   const res = await fetch(path, {
     ...init,
+    credentials: "same-origin",
     headers,
   });
 
@@ -67,6 +63,19 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  login(payload: { username: string; password: string }): Promise<{ ok: true }> {
+    return apiRequest<{ ok: true }>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  logout(): Promise<{ ok: true }> {
+    return apiRequest<{ ok: true }>("/api/auth/logout", {
+      method: "POST",
+    });
+  },
+
   getBootstrap(): Promise<BootstrapResponse> {
     return apiRequest<BootstrapResponse>("/api/bootstrap");
   },
@@ -77,17 +86,6 @@ export const api = {
   ): Promise<{ users: HouseholdUser[] }> {
     return apiRequest<{ users: HouseholdUser[] }>(`/api/users/${encodeURIComponent(id)}`, {
       method: "PATCH",
-      body: JSON.stringify(payload),
-    });
-  },
-
-  addPartner(payload: {
-    email: string;
-    displayName: string;
-    avatarColor?: string;
-  }): Promise<{ users: HouseholdUser[] }> {
-    return apiRequest<{ users: HouseholdUser[] }>("/api/users/partner", {
-      method: "POST",
       body: JSON.stringify(payload),
     });
   },
