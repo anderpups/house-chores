@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Download,
   History,
   Home,
   ListChecks,
@@ -30,6 +31,7 @@ import { ChoresListView } from "./components/ChoresListView";
 import { ChoreEditorModal } from "./components/ChoreEditorModal";
 import { HistoryView } from "./components/HistoryView";
 import { useTheme } from "./hooks/useTheme";
+import { usePwaInstall } from "./hooks/usePwaInstall";
 
 type ActiveTab = "suggest" | "chores" | "history";
 
@@ -40,6 +42,7 @@ interface ToastState {
 
 export default function App() {
   const { isDark, toggleTheme } = useTheme();
+  const { canInstall, promptInstall } = usePwaInstall();
   const [data, setData] = useState<BootstrapResponse | null>(null);
   const [activeUserId, setActiveUserId] = useState<string | null>(() => getStoredActiveUserId());
   const [loading, setLoading] = useState(true);
@@ -249,6 +252,18 @@ export default function App() {
               <Users className="w-4 h-4" />
               <span className="hidden sm:inline">Users</span>
             </button>
+
+            {canInstall ? (
+              <button
+                type="button"
+                onClick={() => void promptInstall()}
+                className="inline-flex items-center justify-center p-2 rounded-xl text-teal-700 hover:text-teal-900 hover:bg-teal-50 dark:text-teal-400 dark:hover:text-teal-200 dark:hover:bg-teal-950/60 cursor-pointer"
+                title="Install app"
+                aria-label="Install app"
+              >
+                <Download className="w-4 h-4" />
+              </button>
+            ) : null}
 
             <button
               type="button"

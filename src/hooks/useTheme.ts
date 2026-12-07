@@ -32,6 +32,10 @@ export function useTheme() {
     } else {
       root.classList.remove("dark");
     }
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute("content", theme === "dark" ? "#0c0a09" : "#0f766e");
+    }
     try {
       localStorage.setItem(THEME_STORAGE_KEY, theme);
     } catch {
