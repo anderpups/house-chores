@@ -678,24 +678,37 @@ app.post("/api/completions", async (c) => {
 });
 
 app.get("/api/completions", async (c) => {
+  const limitParam = c.req.query("limit");
+  const parsedLimit = limitParam ? Number(limitParam) : 5000;
+  const limit =
+    Number.isFinite(parsedLimit) && parsedLimit >= 1 && parsedLimit <= 10000
+      ? Math.floor(parsedLimit)
+      : 5000;
+
   const rows = await c.env.DB.prepare(
     `SELECT comp.id, comp.chore_id, ch.name as chore_name,
+            ch.duration_minutes as chore_duration_minutes,
+            ch.is_full_day as chore_is_full_day,
             comp.completed_by_user_id, u.display_name as completed_by_user_name,
             comp.completed_by_both, comp.completed_at
      FROM completions comp
      JOIN chores ch ON ch.id = comp.chore_id
      LEFT JOIN users u ON u.id = comp.completed_by_user_id
      ORDER BY comp.completed_at DESC, comp.rowid DESC
-     LIMIT 60`,
-  ).all<{
-    id: string;
-    chore_id: string;
-    chore_name: string;
-    completed_by_user_id: string | null;
-    completed_by_user_name: string | null;
-    completed_by_both: number;
-    completed_at: string;
-  }>();
+     LIMIT ?`,
+  )
+    .bind(limit)
+    .all<{
+      id: string;
+      chore_id: string;
+      chore_name: string;
+      chore_duration_minutes: number;
+      chore_is_full_day: number;
+      completed_by_user_id: string | null;
+      completed_by_user_name: string | null;
+      completed_by_both: number;
+      completed_at: string;
+    }>();
 
   const seenChoreIds = new Set<string>();
   const completions: CompletionRecord[] = (rows.results ?? []).map((row) => {
@@ -705,6 +718,8 @@ app.get("/api/completions", async (c) => {
       id: row.id,
       choreId: row.chore_id,
       choreName: row.chore_name,
+      choreDurationMinutes: row.chore_duration_minutes,
+      choreIsFullDay: row.chore_is_full_day === 1,
       completedByUserId: row.completed_by_user_id,
       completedByUserName: row.completed_by_user_name,
       completedByBoth: row.completed_by_both === 1,

@@ -226,3 +226,120 @@ export function formatDueSummary(chore: Chore, nowMs: number = Date.now()): stri
   }
   return `Due in ${diffDays} days`;
 }
+
+export type ChoreStatusFilter = "all" | "due" | "upcoming" | "paired";
+export type ChoreSortField = "priority" | "name" | "duration" | "frequency";
+export type SortDirection = "asc" | "desc";
+
+export interface FilterAndSortChoresOptions {
+  search?: string;
+  statusFilter?: ChoreStatusFilter;
+  maxDuration?: number | null;
+  sortBy?: ChoreSortField;
+  sortDir?: SortDirection;
+  choresById?: ReadonlyMap<string, Chore>;
+}
+
+export function getDefaultSortDirection(field: ChoreSortField): SortDirection {
+  return field === "priority" ? "desc" : "asc";
+}
+
+function compareChoreNames(a: Chore, b: Chore): number {
+  return a.name.localeCompare(b.name, undefined, {
+    sensitivity: "base",
+    numeric: true,
+  });
+}
+
+function effectiveDurationForSort(chore: Chore): number {
+  return chore.isFullDay ? Math.max(1440, chore.durationMinutes) : chore.durationMinutes;
+}
+
+export function filterAndSortEvaluatedChores(
+  items: ChoreScoreDetails[],
+  options: FilterAndSortChoresOptions,
+): ChoreScoreDetails[] {
+  const tokens = (options.search ?? "")
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean);
+  const statusFilter = options.statusFilter ?? "all";
+  const maxDuration = options.maxDuration ?? null;
+  const sortBy = options.sortBy ?? "priority";
+  const sortDir = options.sortDir ?? getDefaultSortDirection(sortBy);
+  const dirMultiplier = sortDir === "asc" ? 1 : -1;
+
+  const filtered = items.filter((item) => {
+    const { chore, isDue } = item;
+    if (tokens.length > 0) {
+      const pairedNames = options.choresById
+        ? chore.pairedChoreIds
+            .map((pid) => options.choresById?.get(pid)?.name ?? "")
+            .join(" ")
+        : "";
+      const hay = [
+        chore.name,
+        chore.description,
+        formatDuration(chore.durationMinutes, chore.isFullDay),
+        formatFrequency(chore.frequencyValue, chore.frequencyUnit),
+        pairedNames,
+      ]
+        .join(" ")
+        .toLowerCase();
+
+      if (!tokens.every((tok) => hay.includes(tok))) {
+        return false;
+      }
+    }
+
+    if (statusFilter === "due" && !isDue) return false;
+    if (statusFilter === "upcoming" && isDue) return false;
+    if (statusFilter === "paired" && chore.pairedChoreIds.length === 0) return false;
+
+    if (maxDuration !== null) {
+      if (chore.isFullDay) return false;
+      if (chore.durationMinutes > maxDuration) return false;
+    }
+
+    return true;
+  });
+
+  filtered.sort((a, b) => {
+    if (sortBy === "name") {
+      return dirMultiplier * compareChoreNames(a.chore, b.chore);
+    }
+
+    if (sortBy === "duration") {
+      const diff =
+        effectiveDurationForSort(a.chore) - effectiveDurationForSort(b.chore);
+      if (diff !== 0) {
+        return dirMultiplier * diff;
+      }
+      return compareChoreNames(a.chore, b.chore);
+    }
+
+    if (sortBy === "frequency") {
+      const daysA = frequencyToApproxDays(a.chore.frequencyValue, a.chore.frequencyUnit);
+      const daysB = frequencyToApproxDays(b.chore.frequencyValue, b.chore.frequencyUnit);
+      const diff = daysA - daysB;
+      if (Math.abs(diff) > 1e-6) {
+        return dirMultiplier * diff;
+      }
+      return compareChoreNames(a.chore, b.chore);
+    }
+
+    // priority: "desc" means due & highest score first; "asc" reverses urgency
+    if (a.isDue !== b.isDue) {
+      const dueOrder = a.isDue ? -1 : 1;
+      return sortDir === "desc" ? dueOrder : -dueOrder;
+    }
+    const scoreDiff = b.totalScore - a.totalScore;
+    if (Math.abs(scoreDiff) > 1e-6) {
+      return sortDir === "desc" ? scoreDiff : -scoreDiff;
+    }
+    return compareChoreNames(a.chore, b.chore);
+  });
+
+  return filtered;
+}

@@ -365,6 +365,8 @@ export default function App() {
 
         {activeTab === "history" ? (
           <HistoryView
+            chores={data.chores}
+            users={data.users}
             onUndoSuccess={(chores, message) => {
               setData((prev) => (prev ? { ...prev, chores } : prev));
               showToast({ message });

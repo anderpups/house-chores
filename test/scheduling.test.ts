@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   computeNextDueAt,
+  evaluateChoreForUser,
+  filterAndSortEvaluatedChores,
   rankChoreSuggestions,
 } from "../src/shared/scheduling";
 import type { Chore } from "../src/shared/types";
@@ -207,5 +209,90 @@ describe("scheduling & suggestion engine", () => {
       nowMs,
     });
     expect(getAhead.map((r) => r.chore.id)).toEqual(["due-soon", "due-later"]);
+  });
+
+  it("searches and sorts All Chores by A-Z, duration, and frequency in both directions", () => {
+    const chores = [
+      makeChore({
+        id: "zebra",
+        name: "Wipe Counters",
+        description: "Kitchen granite",
+        durationMinutes: 5,
+        frequencyValue: 2,
+        frequencyUnit: "days",
+      }),
+      makeChore({
+        id: "alpha",
+        name: "Air Filter Swap",
+        description: "HVAC intake",
+        durationMinutes: 20,
+        frequencyValue: 3,
+        frequencyUnit: "months",
+      }),
+      makeChore({
+        id: "full",
+        name: "Deep Garage Cleanout",
+        durationMinutes: 480,
+        isFullDay: true,
+        frequencyValue: 1,
+        frequencyUnit: "years",
+      }),
+    ];
+
+    const choresById = new Map(chores.map((c) => [c.id, c]));
+    const evaluated = chores.map((c) => evaluateChoreForUser(c, choresById, "u1"));
+
+    // Multi-token search across name + description + duration/frequency text
+    expect(
+      filterAndSortEvaluatedChores(evaluated, {
+        search: "kitchen 5 min",
+        choresById,
+      }).map((i) => i.chore.id),
+    ).toEqual(["zebra"]);
+
+    // Name A-Z & Z-A
+    expect(
+      filterAndSortEvaluatedChores(evaluated, {
+        sortBy: "name",
+        sortDir: "asc",
+      }).map((i) => i.chore.id),
+    ).toEqual(["alpha", "full", "zebra"]);
+
+    expect(
+      filterAndSortEvaluatedChores(evaluated, {
+        sortBy: "name",
+        sortDir: "desc",
+      }).map((i) => i.chore.id),
+    ).toEqual(["zebra", "full", "alpha"]);
+
+    // Duration shortest -> longest & longest -> shortest
+    expect(
+      filterAndSortEvaluatedChores(evaluated, {
+        sortBy: "duration",
+        sortDir: "asc",
+      }).map((i) => i.chore.id),
+    ).toEqual(["zebra", "alpha", "full"]);
+
+    expect(
+      filterAndSortEvaluatedChores(evaluated, {
+        sortBy: "duration",
+        sortDir: "desc",
+      }).map((i) => i.chore.id),
+    ).toEqual(["full", "alpha", "zebra"]);
+
+    // Frequency most frequent -> least frequent & reverse
+    expect(
+      filterAndSortEvaluatedChores(evaluated, {
+        sortBy: "frequency",
+        sortDir: "asc",
+      }).map((i) => i.chore.id),
+    ).toEqual(["zebra", "alpha", "full"]);
+
+    expect(
+      filterAndSortEvaluatedChores(evaluated, {
+        sortBy: "frequency",
+        sortDir: "desc",
+      }).map((i) => i.chore.id),
+    ).toEqual(["full", "alpha", "zebra"]);
   });
 });

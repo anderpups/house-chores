@@ -335,6 +335,8 @@ describe("Worker API & D1 integration", () => {
     );
     expect(historyRes.body.completions).toHaveLength(4);
     expect(historyRes.body.completions[0].canUndo).toBe(true);
+    expect(historyRes.body.completions[0].choreDurationMinutes).toBeGreaterThan(0);
+    expect(typeof historyRes.body.completions[0].choreIsFullDay).toBe("boolean");
 
     const undoRes = await callApi<{ chores: Chore[] }>(
       env,

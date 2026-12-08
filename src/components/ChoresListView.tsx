@@ -1,5 +1,8 @@
 import { useMemo, useState } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   CheckCircle2,
   Clock,
   Edit3,
@@ -12,15 +15,16 @@ import {
 } from "lucide-react";
 import type { Chore, CompletionAttribution, HouseholdUser } from "../shared/types";
 import {
+  type ChoreSortField,
+  type ChoreStatusFilter,
   evaluateChoreForUser,
+  filterAndSortEvaluatedChores,
   formatDueSummary,
   formatDuration,
   formatFrequency,
-  frequencyToApproxDays,
+  getDefaultSortDirection,
+  type SortDirection,
 } from "../shared/scheduling";
-
-type StatusFilter = "all" | "due" | "upcoming" | "paired";
-type SortOption = "priority" | "name" | "duration" | "frequency";
 
 const DURATION_FILTERS: Array<{ label: string; value: number | null }> = [
   { label: "Any Duration", value: null },
@@ -30,6 +34,38 @@ const DURATION_FILTERS: Array<{ label: string; value: number | null }> = [
   { label: "≤ 45 min", value: 45 },
   { label: "≤ 1 hr", value: 60 },
   { label: "≤ 2 hrs", value: 120 },
+];
+
+const SORT_OPTIONS: Array<{
+  field: ChoreSortField;
+  label: string;
+  ascHint: string;
+  descHint: string;
+}> = [
+  {
+    field: "priority",
+    label: "Priority",
+    ascHint: "Least urgent",
+    descHint: "Most due",
+  },
+  {
+    field: "name",
+    label: "A–Z",
+    ascHint: "A–Z",
+    descHint: "Z–A",
+  },
+  {
+    field: "duration",
+    label: "Duration",
+    ascHint: "Shortest",
+    descHint: "Longest",
+  },
+  {
+    field: "frequency",
+    label: "Frequency",
+    ascHint: "Most often",
+    descHint: "Least often",
+  },
 ];
 
 interface ChoresListViewProps {
@@ -54,9 +90,10 @@ export function ChoresListView({
   onCompleteChore,
 }: ChoresListViewProps) {
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<ChoreStatusFilter>("all");
   const [maxDuration, setMaxDuration] = useState<number | null>(null);
-  const [sortBy, setSortBy] = useState<SortOption>("priority");
+  const [sortBy, setSortBy] = useState<ChoreSortField>("priority");
+  const [sortDir, setSortDir] = useState<SortDirection>("desc");
   const [completingChoreId, setCompletingChoreId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -69,50 +106,30 @@ export function ChoresListView({
     return chores.map((c) => evaluateChoreForUser(c, choresById, currentUser.id, nowMs));
   }, [chores, choresById, currentUser.id]);
 
-  const filteredItems = useMemo(() => {
-    const q = search.trim().toLowerCase();
+  const filteredItems = useMemo(
+    () =>
+      filterAndSortEvaluatedChores(evaluatedItems, {
+        search,
+        statusFilter,
+        maxDuration,
+        sortBy,
+        sortDir,
+        choresById,
+      }),
+    [evaluatedItems, search, statusFilter, maxDuration, sortBy, sortDir, choresById],
+  );
 
-    const list = evaluatedItems.filter((item) => {
-      const { chore, isDue } = item;
-      if (q) {
-        const hay = `${chore.name} ${chore.description}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      if (statusFilter === "due" && !isDue) return false;
-      if (statusFilter === "upcoming" && isDue) return false;
-      if (statusFilter === "paired" && chore.pairedChoreIds.length === 0) return false;
+  function handleSelectSort(field: ChoreSortField) {
+    if (sortBy === field) {
+      setSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortBy(field);
+      setSortDir(getDefaultSortDirection(field));
+    }
+  }
 
-      if (maxDuration !== null) {
-        if (chore.isFullDay) return false;
-        if (chore.durationMinutes > maxDuration) return false;
-      }
-      return true;
-    });
-
-    list.sort((a, b) => {
-      if (sortBy === "name") {
-        return a.chore.name.localeCompare(b.chore.name);
-      }
-      if (sortBy === "duration") {
-        return (
-          a.chore.durationMinutes - b.chore.durationMinutes ||
-          a.chore.name.localeCompare(b.chore.name)
-        );
-      }
-      if (sortBy === "frequency") {
-        const daysA = frequencyToApproxDays(a.chore.frequencyValue, a.chore.frequencyUnit);
-        const daysB = frequencyToApproxDays(b.chore.frequencyValue, b.chore.frequencyUnit);
-        return daysA - daysB || a.chore.name.localeCompare(b.chore.name);
-      }
-      // priority
-      if (a.isDue !== b.isDue) {
-        return a.isDue ? -1 : 1;
-      }
-      return b.totalScore - a.totalScore || a.chore.name.localeCompare(b.chore.name);
-    });
-
-    return list;
-  }, [evaluatedItems, search, statusFilter, maxDuration, sortBy]);
+  const hasActiveFilters =
+    search.trim().length > 0 || statusFilter !== "all" || maxDuration !== null;
 
   async function handleComplete(choreId: string, attributedTo: CompletionAttribution) {
     setBusyId(choreId);
@@ -145,7 +162,8 @@ export function ChoresListView({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={`Search ${chores.length} chores...`}
+              aria-label="Search chores"
+              placeholder={`Search ${chores.length} chores by name, notes, time, or frequency...`}
               className="w-full pl-9 pr-8 py-2 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 text-sm focus:bg-white dark:focus:bg-stone-800 focus:outline-none focus:ring-2 focus:ring-teal-600 dark:focus:ring-teal-500"
             />
             {search ? (
@@ -170,7 +188,8 @@ export function ChoresListView({
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        {/* Filter Row */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
           <div className="flex flex-wrap gap-1.5">
             {(
               [
@@ -204,37 +223,91 @@ export function ChoresListView({
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={maxDuration === null ? "any" : String(maxDuration)}
-              onChange={(e) =>
-                setMaxDuration(e.target.value === "any" ? null : Number(e.target.value))
-              }
-              aria-label="Filter by max duration"
-              className="px-2.5 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-xs font-medium text-stone-700 dark:text-stone-200"
-            >
-              {DURATION_FILTERS.map((opt) => (
-                <option
-                  key={opt.label}
-                  value={opt.value === null ? "any" : String(opt.value)}
-                >
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+          <select
+            value={maxDuration === null ? "any" : String(maxDuration)}
+            onChange={(e) =>
+              setMaxDuration(e.target.value === "any" ? null : Number(e.target.value))
+            }
+            aria-label="Filter by max duration"
+            className="px-2.5 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-xs font-medium text-stone-700 dark:text-stone-200 cursor-pointer"
+          >
+            {DURATION_FILTERS.map((opt) => (
+              <option
+                key={opt.label}
+                value={opt.value === null ? "any" : String(opt.value)}
+              >
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
 
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortOption)}
-              aria-label="Sort chores"
-              className="px-2.5 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-xs font-medium text-stone-700 dark:text-stone-200"
-            >
-              <option value="priority">Sort: Priority</option>
-              <option value="name">Sort: Name (A–Z)</option>
-              <option value="duration">Sort: Shortest Time</option>
-              <option value="frequency">Sort: Most Frequent</option>
-            </select>
+        {/* Sort Row */}
+        <div className="pt-2.5 border-t border-stone-100 dark:border-stone-800 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-stone-500 dark:text-stone-400 mr-1">
+              <ArrowUpDown className="w-3.5 h-3.5" />
+              Sort:
+            </span>
+            {SORT_OPTIONS.map((opt) => {
+              const active = sortBy === opt.field;
+              const hint = sortDir === "asc" ? opt.ascHint : opt.descHint;
+              const buttonLabel =
+                opt.field === "name"
+                  ? active
+                    ? hint
+                    : "A–Z"
+                  : active
+                    ? `${opt.label} (${hint})`
+                    : opt.label;
+
+              return (
+                <button
+                  key={opt.field}
+                  type="button"
+                  onClick={() => handleSelectSort(opt.field)}
+                  title={
+                    active
+                      ? `Sorted by ${opt.label} (${hint}) — click to reverse`
+                      : `Sort by ${opt.label}`
+                  }
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium transition cursor-pointer ${
+                    active
+                      ? "bg-teal-50 text-teal-900 border border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800"
+                      : "bg-stone-50 text-stone-600 hover:bg-stone-100 border border-stone-200/80 dark:bg-stone-800/70 dark:text-stone-300 dark:hover:bg-stone-800 dark:border-stone-700"
+                  }`}
+                >
+                  <span>{buttonLabel}</span>
+                  {active ? (
+                    sortDir === "asc" ? (
+                      <ArrowUp className="w-3 h-3 text-teal-700 dark:text-teal-400" />
+                    ) : (
+                      <ArrowDown className="w-3 h-3 text-teal-700 dark:text-teal-400" />
+                    )
+                  ) : null}
+                </button>
+              );
+            })}
           </div>
+
+          {hasActiveFilters ? (
+            <div className="flex items-center gap-2 text-xs text-stone-500 dark:text-stone-400">
+              <span>
+                Showing {filteredItems.length} of {chores.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch("");
+                  setStatusFilter("all");
+                  setMaxDuration(null);
+                }}
+                className="font-medium text-teal-700 dark:text-teal-400 hover:underline cursor-pointer"
+              >
+                Reset
+              </button>
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -242,7 +315,7 @@ export function ChoresListView({
       {filteredItems.length === 0 ? (
         <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-8 text-center space-y-2">
           <p className="text-sm font-medium text-stone-800 dark:text-stone-200">
-            No chores match your filters.
+            No chores match your search or filters.
           </p>
           <button
             type="button"

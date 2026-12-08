@@ -74,6 +74,8 @@ export interface CompletionRecord {
   id: string;
   choreId: string;
   choreName: string;
+  choreDurationMinutes: number;
+  choreIsFullDay: boolean;
   completedByUserId: string | null;
   completedByUserName: string | null;
   completedByBoth: boolean;
