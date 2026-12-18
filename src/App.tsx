@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  BrushCleaning,
   Download,
   History,
   Home,
@@ -29,6 +30,7 @@ import { HouseholdModal } from "./components/HouseholdModal";
 import { SuggestView } from "./components/SuggestView";
 import { ChoresListView } from "./components/ChoresListView";
 import { ChoreEditorModal } from "./components/ChoreEditorModal";
+import { CleanerVisitModal } from "./components/CleanerVisitModal";
 import { HistoryView } from "./components/HistoryView";
 import { useTheme } from "./hooks/useTheme";
 import { usePwaInstall } from "./hooks/usePwaInstall";
@@ -49,6 +51,7 @@ export default function App() {
   const [authState, setAuthState] = useState<{ code?: string; message?: string } | null>(null);
   const [activeTab, setActiveTab] = useState<ActiveTab>("suggest");
   const [showHouseholdModal, setShowHouseholdModal] = useState(false);
+  const [showCleanerModal, setShowCleanerModal] = useState(false);
   const [isFirstLoginPrompt, setIsFirstLoginPrompt] = useState(false);
 
   const [editorState, setEditorState] = useState<{
@@ -110,6 +113,11 @@ export default function App() {
     return data.users.find((u) => u.id === activeUserId) ?? data.users[0];
   }, [data, activeUserId]);
 
+  const cleanerChores = useMemo(
+    () => (data?.chores ?? []).filter((c) => c.doneByCleaner),
+    [data?.chores],
+  );
+
   function handleSelectActiveUser(user: HouseholdUser) {
     setActiveUserId(user.id);
     setStoredActiveUserId(user.id);
@@ -143,17 +151,64 @@ export default function App() {
 
   async function handleQuickUndoToast() {
     if (!toast?.undoCompletionIds?.length) return;
-    const ids = [...toast.undoCompletionIds].reverse();
+    const ids = [...toast.undoCompletionIds];
     setToast(null);
-    let latestChores: Chore[] | null = null;
-    for (const id of ids) {
-      const res = await api.undoCompletion(id);
-      latestChores = res.chores;
+    const res = await api.undoCompletionsBatch(ids);
+    setData((prev) => (prev ? { ...prev, chores: res.chores } : prev));
+    showToast({ message: "Completion undone" });
+  }
+
+  async function handleToggleChoreCleaner(chore: Chore, doneByCleaner: boolean) {
+    setData((prev) =>
+      prev
+        ? {
+            ...prev,
+            chores: prev.chores.map((c) =>
+              c.id === chore.id ? { ...c, doneByCleaner } : c,
+            ),
+          }
+        : prev,
+    );
+    try {
+      const res = await api.setChoreCleanerStatus(chore.id, doneByCleaner);
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              chores: prev.chores.map((c) => (c.id === res.chore.id ? res.chore : c)),
+            }
+          : prev,
+      );
+    } catch (err) {
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              chores: prev.chores.map((c) =>
+                c.id === chore.id ? { ...c, doneByCleaner: !doneByCleaner } : c,
+              ),
+            }
+          : prev,
+      );
+      showToast({
+        message: err instanceof Error ? err.message : "Failed to update cleaner setting",
+      });
     }
-    if (latestChores) {
-      setData((prev) => (prev ? { ...prev, chores: latestChores } : prev));
-      showToast({ message: "Completion undone" });
-    }
+  }
+
+  async function handleCleanerVisit(choreIds: string[], completedAt?: string) {
+    if (!data || choreIds.length === 0) return;
+    const res = await api.completeChores({
+      choreIds,
+      attributedTo: { mode: "cleaner" },
+      completedAt,
+    });
+    setData((prev) => (prev ? { ...prev, chores: res.chores } : prev));
+    const label =
+      choreIds.length === 1
+        ? "Cleaner came — marked 1 chore as done"
+        : `Cleaner came — marked ${choreIds.length} chores as done`;
+    showToast({ message: label, undoCompletionIds: res.completionIds });
   }
 
   async function handleQuickUnpair(choreId: string, targetChoreId: string) {
@@ -232,6 +287,21 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowCleanerModal(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-sky-50 text-sky-800 hover:bg-sky-100 border border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:hover:bg-sky-950 dark:border-sky-800 cursor-pointer"
+              title="Mark cleaner chores as done"
+            >
+              <BrushCleaning className="w-4 h-4" />
+              <span className="hidden sm:inline">Cleaner Came</span>
+              {cleanerChores.length > 0 ? (
+                <span className="px-1.5 py-0.2 rounded-full text-[11px] bg-sky-200/70 text-sky-900 dark:bg-sky-900/80 dark:text-sky-200">
+                  {cleanerChores.length}
+                </span>
+              ) : null}
+            </button>
+
             <button
               type="button"
               onClick={() => setEditorState({ mode: "create" })}
@@ -339,6 +409,8 @@ export default function App() {
             chores={data.chores}
             users={data.users}
             currentUser={currentUser}
+            cleanerChoresCount={cleanerChores.length}
+            onCleanerCame={() => setShowCleanerModal(true)}
             onCompleteChores={handleCompleteChores}
             onEditChore={(chore, focusPairings) =>
               setEditorState({ mode: "edit", chore, focusPairings })
@@ -360,6 +432,8 @@ export default function App() {
             onCompleteChore={(choreId, attributedTo) =>
               handleCompleteChores([choreId], attributedTo)
             }
+            onToggleCleaner={handleToggleChoreCleaner}
+            onCleanerCame={() => setShowCleanerModal(true)}
           />
         ) : null}
 
@@ -405,6 +479,19 @@ export default function App() {
             setData((prev) => (prev ? { ...prev, users } : prev));
             showToast({ message: "Saved household member names" });
           }}
+        />
+      ) : null}
+
+      {/* Cleaner Visit Modal */}
+      {showCleanerModal ? (
+        <CleanerVisitModal
+          cleanerChores={cleanerChores}
+          onClose={() => setShowCleanerModal(false)}
+          onGoToAllChores={() => {
+            setShowCleanerModal(false);
+            setActiveTab("chores");
+          }}
+          onConfirmVisit={handleCleanerVisit}
         />
       ) : null}
 

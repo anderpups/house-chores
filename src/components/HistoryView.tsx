@@ -132,9 +132,11 @@ export function HistoryView({ chores, users, onUndoSuccess }: HistoryViewProps) 
       ) : (
         <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 divide-y divide-stone-100 dark:divide-stone-800 overflow-hidden">
           {completions.map((item) => {
-            const who = item.completedByBoth
-              ? "Both of us"
-              : item.completedByUserName ?? "Household member";
+            const who = item.completedByCleaner
+              ? "Cleaner"
+              : item.completedByBoth
+                ? "Both of us"
+                : item.completedByUserName ?? "Household member";
             const formattedTime = new Date(item.completedAt).toLocaleString(undefined, {
               month: "short",
               day: "numeric",

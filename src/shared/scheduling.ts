@@ -106,7 +106,7 @@ export function evaluateChoreForUser(
   let partnerDidLast = false;
 
   if (currentUserId && chore.lastCompletedAt) {
-    if (chore.lastCompletedByBoth) {
+    if (chore.lastCompletedByBoth || chore.lastCompletedByCleaner) {
       turnBonus = 0.12;
     } else if (chore.lastCompletedByUserId && chore.lastCompletedByUserId !== currentUserId) {
       turnBonus = 0.25;
@@ -227,7 +227,7 @@ export function formatDueSummary(chore: Chore, nowMs: number = Date.now()): stri
   return `Due in ${diffDays} days`;
 }
 
-export type ChoreStatusFilter = "all" | "due" | "upcoming" | "paired";
+export type ChoreStatusFilter = "all" | "due" | "upcoming" | "paired" | "cleaner";
 export type ChoreSortField = "priority" | "name" | "duration" | "frequency";
 export type SortDirection = "asc" | "desc";
 
@@ -284,6 +284,7 @@ export function filterAndSortEvaluatedChores(
         formatDuration(chore.durationMinutes, chore.isFullDay),
         formatFrequency(chore.frequencyValue, chore.frequencyUnit),
         pairedNames,
+        chore.doneByCleaner ? "cleaner" : "",
       ]
         .join(" ")
         .toLowerCase();
@@ -296,6 +297,7 @@ export function filterAndSortEvaluatedChores(
     if (statusFilter === "due" && !isDue) return false;
     if (statusFilter === "upcoming" && isDue) return false;
     if (statusFilter === "paired" && chore.pairedChoreIds.length === 0) return false;
+    if (statusFilter === "cleaner" && !chore.doneByCleaner) return false;
 
     if (maxDuration !== null) {
       if (chore.isFullDay) return false;

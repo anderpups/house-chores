@@ -1,0 +1,27 @@
+# Secrets & local environment credentials (defense-in-depth alongside .gitignore)
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.env
+.env.*
+!.env.example
+
+# Dependencies, build artifacts & TypeScript incremental caches
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Local Wrangler state & SQLite databases
+.wrangler/
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+
+# Git-tracked lockfiles & binary assets (noisy for AI context/indexing)
+package-lock.json
+public/**/*.png
+
+# Logs
+*.log

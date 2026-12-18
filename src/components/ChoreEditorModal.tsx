@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link2, Plus, Search, Trash2, Unlink, X } from "lucide-react";
+import { BrushCleaning, Link2, Plus, Search, Trash2, Unlink, X } from "lucide-react";
 import type {
   Chore,
   CompletionAttribution,
@@ -65,6 +65,7 @@ export function ChoreEditorModal({
   const [frequencyUnit, setFrequencyUnit] = useState<FrequencyUnit>(
     chore?.frequencyUnit ?? "weeks",
   );
+  const [doneByCleaner, setDoneByCleaner] = useState<boolean>(chore?.doneByCleaner ?? false);
   const [pairedIds, setPairedIds] = useState<string[]>(chore?.pairedChoreIds ?? []);
   const [pairingSearch, setPairingSearch] = useState("");
 
@@ -73,6 +74,9 @@ export function ChoreEditorModal({
     toLocalDateInputValue(chore?.lastCompletedAt ?? null),
   );
   const [historyAttribution, setHistoryAttribution] = useState<CompletionAttribution>(() => {
+    if (chore?.lastCompletedByCleaner) {
+      return { mode: "cleaner" };
+    }
     if (chore?.lastCompletedByBoth) {
       return { mode: "both" };
     }
@@ -147,6 +151,7 @@ export function ChoreEditorModal({
           isFullDay,
           frequencyValue: Math.max(1, Math.round(frequencyValue)),
           frequencyUnit,
+          doneByCleaner,
           pairedChoreIds: pairedIds,
           initialLastCompleted,
         });
@@ -176,6 +181,7 @@ export function ChoreEditorModal({
         isFullDay,
         frequencyValue: Math.max(1, Math.round(frequencyValue)),
         frequencyUnit,
+        doneByCleaner,
         pairedChoreIds: pairedIds,
         lastCompletedOverride,
       });
@@ -359,6 +365,25 @@ export function ChoreEditorModal({
               </select>
             </div>
           </div>
+
+          {/* Cleaner Visit Inclusion */}
+          <label className="flex items-start gap-3 p-3.5 rounded-2xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-800 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={doneByCleaner}
+              onChange={(e) => setDoneByCleaner(e.target.checked)}
+              className="mt-0.5 w-4 h-4 rounded border-stone-300 dark:border-stone-600 text-sky-600 focus:ring-sky-500 cursor-pointer"
+            />
+            <div className="space-y-0.5">
+              <div className="text-sm font-medium text-stone-900 dark:text-stone-100 flex items-center gap-1.5">
+                <BrushCleaning className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                <span>Done when cleaner comes</span>
+              </div>
+              <p className="text-xs text-stone-500 dark:text-stone-400">
+                Automatically included whenever you press &ldquo;Cleaner Came&rdquo;.
+              </p>
+            </div>
+          </label>
 
           {/* Match-Up Pairings Manager */}
           <div

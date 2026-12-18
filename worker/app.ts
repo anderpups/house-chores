@@ -35,6 +35,8 @@ interface ChoreRow {
   last_completed_at: string | null;
   last_completed_by_user_id: string | null;
   last_completed_by_both: number;
+  last_completed_by_cleaner: number;
+  done_by_cleaner: number;
   next_due_at: string | null;
   created_at: string;
   updated_at: string;
@@ -67,6 +69,7 @@ async function loadAllChoresWithPairings(db: D1Database): Promise<Chore[]> {
         `SELECT id, name, description, duration_minutes, is_full_day,
                 frequency_value, frequency_unit, last_completed_at,
                 last_completed_by_user_id, last_completed_by_both,
+                last_completed_by_cleaner, done_by_cleaner,
                 next_due_at, created_at, updated_at
          FROM chores
          ORDER BY name COLLATE NOCASE ASC`,
@@ -99,6 +102,8 @@ async function loadAllChoresWithPairings(db: D1Database): Promise<Chore[]> {
     lastCompletedAt: row.last_completed_at,
     lastCompletedByUserId: row.last_completed_by_user_id,
     lastCompletedByBoth: row.last_completed_by_both === 1,
+    lastCompletedByCleaner: row.last_completed_by_cleaner === 1,
+    doneByCleaner: row.done_by_cleaner === 1,
     nextDueAt: row.next_due_at,
     pairedChoreIds: pairingsMap.get(row.id) ?? [],
     createdAt: row.created_at,
@@ -173,12 +178,15 @@ function validateChoreFields(body: {
 function resolveAttributionColumns(
   attr: CompletionAttribution,
   validUserIds: Set<string>,
-): { userId: string | null; byBoth: number } | { error: string } {
+): { userId: string | null; byBoth: number; byCleaner: number } | { error: string } {
   if (attr.mode === "both") {
-    return { userId: null, byBoth: 1 };
+    return { userId: null, byBoth: 1, byCleaner: 0 };
+  }
+  if (attr.mode === "cleaner") {
+    return { userId: null, byBoth: 0, byCleaner: 1 };
   }
   if (attr.mode === "user" && typeof attr.userId === "string" && validUserIds.has(attr.userId)) {
-    return { userId: attr.userId, byBoth: 0 };
+    return { userId: attr.userId, byBoth: 0, byCleaner: 0 };
   }
   return { error: "Selected user does not belong to this household." };
 }
@@ -321,9 +329,12 @@ app.post("/api/chores", async (c) => {
   const users = await loadHouseholdUsers(c.env.DB);
   const validUserIds = new Set(users.map((u) => u.id));
 
+  const doneByCleaner = Boolean(body.doneByCleaner);
+
   let lastCompletedAt: string | null = null;
   let lastCompletedByUserId: string | null = null;
   let lastCompletedByBoth = 0;
+  let lastCompletedByCleaner = 0;
   let nextDueAt: string | null = null;
 
   if (body.initialLastCompleted) {
@@ -341,6 +352,7 @@ app.post("/api/chores", async (c) => {
     lastCompletedAt = new Date(parsedTime).toISOString();
     lastCompletedByUserId = attrCols.userId;
     lastCompletedByBoth = attrCols.byBoth;
+    lastCompletedByCleaner = attrCols.byCleaner;
     nextDueAt = computeNextDueAt(
       lastCompletedAt,
       validated.frequencyValue,
@@ -364,8 +376,9 @@ app.post("/api/chores", async (c) => {
         id, name, description, duration_minutes, is_full_day,
         frequency_value, frequency_unit, last_completed_at,
         last_completed_by_user_id, last_completed_by_both,
+        last_completed_by_cleaner, done_by_cleaner,
         next_due_at, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(
       newId,
       validated.name,
@@ -377,6 +390,8 @@ app.post("/api/chores", async (c) => {
       lastCompletedAt,
       lastCompletedByUserId,
       lastCompletedByBoth,
+      lastCompletedByCleaner,
+      doneByCleaner ? 1 : 0,
       nextDueAt,
       nowIso,
       nowIso,
@@ -402,15 +417,18 @@ app.post("/api/chores", async (c) => {
 app.put("/api/chores/:id", async (c) => {
   const choreId = c.req.param("id");
   const existing = await c.env.DB.prepare(
-    `SELECT id, last_completed_at, last_completed_by_user_id, last_completed_by_both
+    `SELECT id, done_by_cleaner, last_completed_at, last_completed_by_user_id,
+            last_completed_by_both, last_completed_by_cleaner
      FROM chores WHERE id = ?`,
   )
     .bind(choreId)
     .first<{
       id: string;
+      done_by_cleaner: number;
       last_completed_at: string | null;
       last_completed_by_user_id: string | null;
       last_completed_by_both: number;
+      last_completed_by_cleaner: number;
     }>();
 
   if (!existing) {
@@ -426,15 +444,20 @@ app.put("/api/chores/:id", async (c) => {
   const users = await loadHouseholdUsers(c.env.DB);
   const validUserIds = new Set(users.map((u) => u.id));
 
+  const doneByCleaner =
+    body.doneByCleaner === undefined ? existing.done_by_cleaner === 1 : Boolean(body.doneByCleaner);
+
   let lastCompletedAt = existing.last_completed_at;
   let lastCompletedByUserId = existing.last_completed_by_user_id;
   let lastCompletedByBoth = existing.last_completed_by_both;
+  let lastCompletedByCleaner = existing.last_completed_by_cleaner;
 
   const override = body.lastCompletedOverride ?? { mode: "keep" };
   if (override.mode === "reset") {
     lastCompletedAt = null;
     lastCompletedByUserId = null;
     lastCompletedByBoth = 0;
+    lastCompletedByCleaner = 0;
   } else if (override.mode === "set") {
     const parsed = Date.parse(override.completedAt);
     if (Number.isNaN(parsed)) {
@@ -447,6 +470,7 @@ app.put("/api/chores/:id", async (c) => {
     lastCompletedAt = new Date(parsed).toISOString();
     lastCompletedByUserId = attrCols.userId;
     lastCompletedByBoth = attrCols.byBoth;
+    lastCompletedByCleaner = attrCols.byCleaner;
   }
 
   const nextDueAt = lastCompletedAt
@@ -471,8 +495,9 @@ app.put("/api/chores/:id", async (c) => {
     c.env.DB.prepare(
       `UPDATE chores
        SET name = ?, description = ?, duration_minutes = ?, is_full_day = ?,
-           frequency_value = ?, frequency_unit = ?,
-           last_completed_at = ?, last_completed_by_user_id = ?, last_completed_by_both = ?,
+           frequency_value = ?, frequency_unit = ?, done_by_cleaner = ?,
+           last_completed_at = ?, last_completed_by_user_id = ?,
+           last_completed_by_both = ?, last_completed_by_cleaner = ?,
            next_due_at = ?, updated_at = ?
        WHERE id = ?`,
     ).bind(
@@ -482,9 +507,11 @@ app.put("/api/chores/:id", async (c) => {
       validated.isFullDay ? 1 : 0,
       validated.frequencyValue,
       validated.frequencyUnit,
+      doneByCleaner ? 1 : 0,
       lastCompletedAt,
       lastCompletedByUserId,
       lastCompletedByBoth,
+      lastCompletedByCleaner,
       nextDueAt,
       nowIso,
       choreId,
@@ -505,6 +532,30 @@ app.put("/api/chores/:id", async (c) => {
   }
 
   await c.env.DB.batch(statements);
+
+  const chores = await loadAllChoresWithPairings(c.env.DB);
+  const updated = chores.find((ch) => ch.id === choreId) ?? null;
+  return c.json({ chore: updated, chores });
+});
+
+app.patch("/api/chores/:id/cleaner", async (c) => {
+  const choreId = c.req.param("id");
+  const body = await c.req.json<{ doneByCleaner?: unknown }>();
+  if (typeof body.doneByCleaner !== "boolean") {
+    return c.json({ error: "doneByCleaner must be a boolean." }, 400);
+  }
+
+  const existing = await c.env.DB.prepare("SELECT id FROM chores WHERE id = ?")
+    .bind(choreId)
+    .first<{ id: string }>();
+
+  if (!existing) {
+    return c.json({ error: "Chore not found." }, 404);
+  }
+
+  await c.env.DB.prepare("UPDATE chores SET done_by_cleaner = ?, updated_at = ? WHERE id = ?")
+    .bind(body.doneByCleaner ? 1 : 0, new Date().toISOString(), choreId)
+    .run();
 
   const chores = await loadAllChoresWithPairings(c.env.DB);
   const updated = chores.find((ch) => ch.id === choreId) ?? null;
@@ -607,25 +658,33 @@ app.post("/api/completions", async (c) => {
   }
   const completedAtIso = new Date(completedAtMs).toISOString();
 
-  const placeholders = choreIds.map(() => "?").join(", ");
-  const targetChoresRes = await c.env.DB.prepare(
-    `SELECT id, frequency_value, frequency_unit,
-            last_completed_at, last_completed_by_user_id, last_completed_by_both, next_due_at
-     FROM chores
-     WHERE id IN (${placeholders})`,
-  )
-    .bind(...choreIds)
-    .all<{
-      id: string;
-      frequency_value: number;
-      frequency_unit: FrequencyUnit;
-      last_completed_at: string | null;
-      last_completed_by_user_id: string | null;
-      last_completed_by_both: number;
-      next_due_at: string | null;
-    }>();
+  type TargetChoreRow = {
+    id: string;
+    frequency_value: number;
+    frequency_unit: FrequencyUnit;
+    last_completed_at: string | null;
+    last_completed_by_user_id: string | null;
+    last_completed_by_both: number;
+    last_completed_by_cleaner: number;
+    next_due_at: string | null;
+  };
 
-  const targetChores = targetChoresRes.results ?? [];
+  const targetChores: TargetChoreRow[] = [];
+  for (let i = 0; i < choreIds.length; i += 50) {
+    const chunk = choreIds.slice(i, i + 50);
+    const placeholders = chunk.map(() => "?").join(", ");
+    const res = await c.env.DB.prepare(
+      `SELECT id, frequency_value, frequency_unit,
+              last_completed_at, last_completed_by_user_id, last_completed_by_both,
+              last_completed_by_cleaner, next_due_at
+       FROM chores
+       WHERE id IN (${placeholders})`,
+    )
+      .bind(...chunk)
+      .all<TargetChoreRow>();
+    targetChores.push(...(res.results ?? []));
+  }
+
   if (targetChores.length !== choreIds.length) {
     return c.json({ error: "One or more selected chores were not found." }, 404);
   }
@@ -641,29 +700,33 @@ app.post("/api/completions", async (c) => {
     statements.push(
       c.env.DB.prepare(
         `INSERT INTO completions (
-          id, chore_id, completed_by_user_id, completed_by_both, completed_at,
-          prev_last_completed_at, prev_last_completed_by_user_id, prev_last_completed_by_both, prev_next_due_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          id, chore_id, completed_by_user_id, completed_by_both, completed_by_cleaner, completed_at,
+          prev_last_completed_at, prev_last_completed_by_user_id, prev_last_completed_by_both,
+          prev_last_completed_by_cleaner, prev_next_due_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).bind(
         completionId,
         ch.id,
         attrCols.userId,
         attrCols.byBoth,
+        attrCols.byCleaner,
         completedAtIso,
         ch.last_completed_at,
         ch.last_completed_by_user_id,
         ch.last_completed_by_both,
+        ch.last_completed_by_cleaner,
         ch.next_due_at,
       ),
       c.env.DB.prepare(
         `UPDATE chores
          SET last_completed_at = ?, last_completed_by_user_id = ?, last_completed_by_both = ?,
-             next_due_at = ?, updated_at = ?
+             last_completed_by_cleaner = ?, next_due_at = ?, updated_at = ?
          WHERE id = ?`,
       ).bind(
         completedAtIso,
         attrCols.userId,
         attrCols.byBoth,
+        attrCols.byCleaner,
         nextDueAt,
         new Date().toISOString(),
         ch.id,
@@ -690,7 +753,7 @@ app.get("/api/completions", async (c) => {
             ch.duration_minutes as chore_duration_minutes,
             ch.is_full_day as chore_is_full_day,
             comp.completed_by_user_id, u.display_name as completed_by_user_name,
-            comp.completed_by_both, comp.completed_at
+            comp.completed_by_both, comp.completed_by_cleaner, comp.completed_at
      FROM completions comp
      JOIN chores ch ON ch.id = comp.chore_id
      LEFT JOIN users u ON u.id = comp.completed_by_user_id
@@ -707,6 +770,7 @@ app.get("/api/completions", async (c) => {
       completed_by_user_id: string | null;
       completed_by_user_name: string | null;
       completed_by_both: number;
+      completed_by_cleaner: number;
       completed_at: string;
     }>();
 
@@ -723,6 +787,7 @@ app.get("/api/completions", async (c) => {
       completedByUserId: row.completed_by_user_id,
       completedByUserName: row.completed_by_user_name,
       completedByBoth: row.completed_by_both === 1,
+      completedByCleaner: row.completed_by_cleaner === 1,
       completedAt: row.completed_at,
       canUndo: isLatestForChore,
     };
@@ -731,11 +796,116 @@ app.get("/api/completions", async (c) => {
   return c.json({ completions });
 });
 
+app.post("/api/completions/undo", async (c) => {
+  const body = await c.req.json<{ completionIds?: unknown }>();
+  const rawIds = Array.isArray(body.completionIds) ? body.completionIds : [];
+  const completionIds = [
+    ...new Set(rawIds.filter((id): id is string => typeof id === "string" && id.length > 0)),
+  ];
+
+  if (completionIds.length === 0) {
+    return c.json({ error: "At least one completion ID is required to undo." }, 400);
+  }
+
+  type UndoCompletionRow = {
+    id: string;
+    chore_id: string;
+    completed_at: string;
+    rowid: number;
+    prev_last_completed_at: string | null;
+    prev_last_completed_by_user_id: string | null;
+    prev_last_completed_by_both: number;
+    prev_last_completed_by_cleaner: number;
+    prev_next_due_at: string | null;
+  };
+
+  const foundRows: UndoCompletionRow[] = [];
+  for (let i = 0; i < completionIds.length; i += 50) {
+    const chunk = completionIds.slice(i, i + 50);
+    const placeholders = chunk.map(() => "?").join(", ");
+    const res = await c.env.DB.prepare(
+      `SELECT id, chore_id, completed_at, rowid, prev_last_completed_at,
+              prev_last_completed_by_user_id, prev_last_completed_by_both,
+              prev_last_completed_by_cleaner, prev_next_due_at
+       FROM completions
+       WHERE id IN (${placeholders})`,
+    )
+      .bind(...chunk)
+      .all<UndoCompletionRow>();
+    foundRows.push(...(res.results ?? []));
+  }
+
+  if (foundRows.length !== completionIds.length) {
+    return c.json({ error: "One or more completion records were not found." }, 404);
+  }
+
+  foundRows.sort(
+    (a, b) => b.completed_at.localeCompare(a.completed_at) || b.rowid - a.rowid,
+  );
+
+  const byChore = new Map<string, UndoCompletionRow[]>();
+  for (const row of foundRows) {
+    const list = byChore.get(row.chore_id) ?? [];
+    list.push(row);
+    byChore.set(row.chore_id, list);
+  }
+
+  const nowIso = new Date().toISOString();
+  const statements: D1PreparedStatement[] = [];
+
+  for (const [choreId, group] of byChore.entries()) {
+    const latestRes = await c.env.DB.prepare(
+      `SELECT id FROM completions
+       WHERE chore_id = ?
+       ORDER BY completed_at DESC, rowid DESC
+       LIMIT ?`,
+    )
+      .bind(choreId, group.length)
+      .all<{ id: string }>();
+
+    const latestIds = new Set((latestRes.results ?? []).map((r) => r.id));
+    if (latestIds.size !== group.length || !group.every((g) => latestIds.has(g.id))) {
+      return c.json(
+        { error: "Only the most recent completion for a chore can be undone." },
+        400,
+      );
+    }
+
+    const oldestUndone = group[group.length - 1];
+    statements.push(
+      c.env.DB.prepare(
+        `UPDATE chores
+         SET last_completed_at = ?, last_completed_by_user_id = ?,
+             last_completed_by_both = ?, last_completed_by_cleaner = ?,
+             next_due_at = ?, updated_at = ?
+         WHERE id = ?`,
+      ).bind(
+        oldestUndone.prev_last_completed_at,
+        oldestUndone.prev_last_completed_by_user_id,
+        oldestUndone.prev_last_completed_by_both,
+        oldestUndone.prev_last_completed_by_cleaner,
+        oldestUndone.prev_next_due_at,
+        nowIso,
+        choreId,
+      ),
+    );
+
+    for (const item of group) {
+      statements.push(c.env.DB.prepare("DELETE FROM completions WHERE id = ?").bind(item.id));
+    }
+  }
+
+  await c.env.DB.batch(statements);
+
+  const chores = await loadAllChoresWithPairings(c.env.DB);
+  return c.json({ chores });
+});
+
 app.post("/api/completions/:id/undo", async (c) => {
   const completionId = c.req.param("id");
   const comp = await c.env.DB.prepare(
     `SELECT id, chore_id, prev_last_completed_at, prev_last_completed_by_user_id,
-            prev_last_completed_by_both, prev_next_due_at
+            prev_last_completed_by_both, prev_last_completed_by_cleaner, prev_next_due_at
      FROM completions
      WHERE id = ?`,
   )
@@ -746,6 +916,7 @@ app.post("/api/completions/:id/undo", async (c) => {
       prev_last_completed_at: string | null;
       prev_last_completed_by_user_id: string | null;
       prev_last_completed_by_both: number;
+      prev_last_completed_by_cleaner: number;
       prev_next_due_at: string | null;
     }>();
 
@@ -773,12 +944,14 @@ app.post("/api/completions/:id/undo", async (c) => {
     c.env.DB.prepare(
       `UPDATE chores
        SET last_completed_at = ?, last_completed_by_user_id = ?,
-           last_completed_by_both = ?, next_due_at = ?, updated_at = ?
+           last_completed_by_both = ?, last_completed_by_cleaner = ?,
+           next_due_at = ?, updated_at = ?
        WHERE id = ?`,
     ).bind(
       comp.prev_last_completed_at,
       comp.prev_last_completed_by_user_id,
       comp.prev_last_completed_by_both,
+      comp.prev_last_completed_by_cleaner,
       comp.prev_next_due_at,
       new Date().toISOString(),
       comp.chore_id,

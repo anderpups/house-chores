@@ -20,6 +20,8 @@ export interface Chore {
   lastCompletedAt: string | null;
   lastCompletedByUserId: string | null;
   lastCompletedByBoth: boolean;
+  lastCompletedByCleaner: boolean;
+  doneByCleaner: boolean;
   nextDueAt: string | null;
   pairedChoreIds: string[];
   createdAt: string;
@@ -28,7 +30,8 @@ export interface Chore {
 
 export type CompletionAttribution =
   | { mode: "user"; userId: string }
-  | { mode: "both" };
+  | { mode: "both" }
+  | { mode: "cleaner" };
 
 export type LastCompletedOverride =
   | { mode: "keep" }
@@ -46,6 +49,7 @@ export interface CreateChoreInput {
   isFullDay: boolean;
   frequencyValue: number;
   frequencyUnit: FrequencyUnit;
+  doneByCleaner?: boolean;
   pairedChoreIds: string[];
   initialLastCompleted?: {
     completedAt: string;
@@ -60,6 +64,7 @@ export interface UpdateChoreInput {
   isFullDay: boolean;
   frequencyValue: number;
   frequencyUnit: FrequencyUnit;
+  doneByCleaner?: boolean;
   pairedChoreIds: string[];
   lastCompletedOverride?: LastCompletedOverride;
 }
@@ -79,6 +84,7 @@ export interface CompletionRecord {
   completedByUserId: string | null;
   completedByUserName: string | null;
   completedByBoth: boolean;
+  completedByCleaner: boolean;
   completedAt: string;
   canUndo: boolean;
 }

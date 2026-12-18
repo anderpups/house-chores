@@ -98,6 +98,8 @@ const SCHEMA_STATEMENTS = [
     last_completed_at TEXT,
     last_completed_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
     last_completed_by_both INTEGER NOT NULL DEFAULT 0 CHECK (last_completed_by_both IN (0, 1)),
+    last_completed_by_cleaner INTEGER NOT NULL DEFAULT 0 CHECK (last_completed_by_cleaner IN (0, 1)),
+    done_by_cleaner INTEGER NOT NULL DEFAULT 0 CHECK (done_by_cleaner IN (0, 1)),
     next_due_at TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -115,10 +117,12 @@ const SCHEMA_STATEMENTS = [
     chore_id TEXT NOT NULL REFERENCES chores(id) ON DELETE CASCADE,
     completed_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
     completed_by_both INTEGER NOT NULL DEFAULT 0 CHECK (completed_by_both IN (0, 1)),
+    completed_by_cleaner INTEGER NOT NULL DEFAULT 0 CHECK (completed_by_cleaner IN (0, 1)),
     completed_at TEXT NOT NULL,
     prev_last_completed_at TEXT,
     prev_last_completed_by_user_id TEXT,
     prev_last_completed_by_both INTEGER NOT NULL DEFAULT 0,
+    prev_last_completed_by_cleaner INTEGER NOT NULL DEFAULT 0,
     prev_next_due_at TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS idx_completions_completed_at ON completions(completed_at DESC)`,
@@ -137,6 +141,45 @@ export async function ensureDatabaseInitialized(db: D1Database): Promise<void> {
   }
 
   await db.batch(SCHEMA_STATEMENTS.map((sql) => db.prepare(sql)));
+
+  // Idempotently add cleaner columns to pre-existing databases
+  const [choreColsRes, completionColsRes] = await Promise.all([
+    db.prepare("PRAGMA table_info(chores)").all<{ name: string }>(),
+    db.prepare("PRAGMA table_info(completions)").all<{ name: string }>(),
+  ]);
+  const choreCols = new Set((choreColsRes.results ?? []).map((r) => r.name));
+  const completionCols = new Set((completionColsRes.results ?? []).map((r) => r.name));
+
+  const alterStatements: D1PreparedStatement[] = [];
+  if (!choreCols.has("done_by_cleaner")) {
+    alterStatements.push(
+      db.prepare("ALTER TABLE chores ADD COLUMN done_by_cleaner INTEGER NOT NULL DEFAULT 0"),
+    );
+  }
+  if (!choreCols.has("last_completed_by_cleaner")) {
+    alterStatements.push(
+      db.prepare(
+        "ALTER TABLE chores ADD COLUMN last_completed_by_cleaner INTEGER NOT NULL DEFAULT 0",
+      ),
+    );
+  }
+  if (!completionCols.has("completed_by_cleaner")) {
+    alterStatements.push(
+      db.prepare(
+        "ALTER TABLE completions ADD COLUMN completed_by_cleaner INTEGER NOT NULL DEFAULT 0",
+      ),
+    );
+  }
+  if (!completionCols.has("prev_last_completed_by_cleaner")) {
+    alterStatements.push(
+      db.prepare(
+        "ALTER TABLE completions ADD COLUMN prev_last_completed_by_cleaner INTEGER NOT NULL DEFAULT 0",
+      ),
+    );
+  }
+  if (alterStatements.length > 0) {
+    await db.batch(alterStatements);
+  }
 
   const seededRow = await db
     .prepare("SELECT value FROM app_meta WHERE key = ?")

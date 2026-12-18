@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { app } from "../worker/app";
 import { createLocalD1Database } from "../scripts/local-d1";
@@ -348,5 +350,140 @@ describe("Worker API & D1 integration", () => {
     const restoredSheets = undoRes.body.chores.find((c) => c.id === "wash-sheets")!;
     expect(restoredSheets.lastCompletedByUserId).toBe(user2.id);
     expect(restoredSheets.nextDueAt).toBe("2026-12-20T15:00:00.000Z");
+  });
+
+  it("toggles cleaner chores, logs a cleaner visit, records Cleaner history, and batch-undoes cleanly", async () => {
+    const env = makeTestEnv();
+    const cookie = await loginAndGetCookie(env);
+    const boot = await callApi<BootstrapResponse>(env, "/api/bootstrap", undefined, cookie);
+    const [user1] = boot.body.users;
+
+    // 1. Toggle doneByCleaner via PATCH /api/chores/:id/cleaner
+    const toggle1 = await callApi<{ chore: Chore; chores: Chore[] }>(
+      env,
+      "/api/chores/clean-shower/cleaner",
+      {
+        method: "PATCH",
+        body: JSON.stringify({ doneByCleaner: true }),
+      },
+      cookie,
+    );
+    expect(toggle1.status).toBe(200);
+    expect(toggle1.body.chore.doneByCleaner).toBe(true);
+
+    const toggle2 = await callApi<{ chore: Chore; chores: Chore[] }>(
+      env,
+      "/api/chores/vacuum-great-room/cleaner",
+      {
+        method: "PATCH",
+        body: JSON.stringify({ doneByCleaner: true }),
+      },
+      cookie,
+    );
+    expect(toggle2.status).toBe(200);
+    expect(toggle2.body.chore.doneByCleaner).toBe(true);
+
+    // 2. Complete clean-shower as User 1 first so we can verify batch-undo restores prior user state
+    await callApi(
+      env,
+      "/api/completions",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          choreIds: ["clean-shower"],
+          attributedTo: { mode: "user", userId: user1.id },
+          completedAt: "2026-12-01T12:00:00.000Z",
+        }),
+      },
+      cookie,
+    );
+
+    // 3. Log a cleaner visit completing both cleaner chores
+    const cleanerVisit = await callApi<{ completionIds: string[]; chores: Chore[] }>(
+      env,
+      "/api/completions",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          choreIds: ["clean-shower", "vacuum-great-room"],
+          attributedTo: { mode: "cleaner" },
+          completedAt: "2026-12-10T15:00:00.000Z",
+        }),
+      },
+      cookie,
+    );
+    expect(cleanerVisit.status).toBe(201);
+    expect(cleanerVisit.body.completionIds).toHaveLength(2);
+
+    const showerAfter = cleanerVisit.body.chores.find((c) => c.id === "clean-shower")!;
+    const greatRoomAfter = cleanerVisit.body.chores.find((c) => c.id === "vacuum-great-room")!;
+    expect(showerAfter.lastCompletedByCleaner).toBe(true);
+    expect(showerAfter.lastCompletedByUserId).toBeNull();
+    expect(showerAfter.nextDueAt).toBe("2026-12-24T15:00:00.000Z");
+    expect(greatRoomAfter.lastCompletedByCleaner).toBe(true);
+
+    // 4. Verify history lists completedByCleaner: true
+    const history = await callApi<{ completions: CompletionRecord[] }>(
+      env,
+      "/api/completions",
+      undefined,
+      cookie,
+    );
+    const cleanerRecords = history.body.completions.filter((r) => r.completedByCleaner);
+    expect(cleanerRecords).toHaveLength(2);
+
+    // 5. Batch-undo the entire cleaner visit in a single request
+    const undoBatch = await callApi<{ chores: Chore[] }>(
+      env,
+      "/api/completions/undo",
+      {
+        method: "POST",
+        body: JSON.stringify({ completionIds: cleanerVisit.body.completionIds }),
+      },
+      cookie,
+    );
+    expect(undoBatch.status).toBe(200);
+
+    const showerRestored = undoBatch.body.chores.find((c) => c.id === "clean-shower")!;
+    const greatRoomRestored = undoBatch.body.chores.find((c) => c.id === "vacuum-great-room")!;
+    expect(showerRestored.lastCompletedByCleaner).toBe(false);
+    expect(showerRestored.lastCompletedByUserId).toBe(user1.id);
+    expect(showerRestored.lastCompletedAt).toBe("2026-12-01T12:00:00.000Z");
+    expect(greatRoomRestored.lastCompletedAt).toBeNull();
+    expect(greatRoomRestored.lastCompletedByCleaner).toBe(false);
+  });
+
+  it("automatically upgrades a pre-existing v1 database schema to support cleaner columns", async () => {
+    const db = createLocalD1Database(":memory:");
+    const schemaV1 = readFileSync(
+      resolve(process.cwd(), "migrations/0001_initial_schema.sql"),
+      "utf8",
+    );
+    const seedV1 = readFileSync(
+      resolve(process.cwd(), "migrations/0002_seed_chores.sql"),
+      "utf8",
+    );
+    await db.exec(schemaV1);
+    await db.exec(seedV1);
+
+    const env = makeTestEnv(db);
+    const cookie = await loginAndGetCookie(env);
+
+    const boot = await callApi<BootstrapResponse>(env, "/api/bootstrap", undefined, cookie);
+    expect(boot.status).toBe(200);
+    expect(boot.body.chores).toHaveLength(52);
+    expect(boot.body.chores.every((c) => c.doneByCleaner === false)).toBe(true);
+
+    const patched = await callApi<{ chore: Chore }>(
+      env,
+      "/api/chores/dust-bathrooms/cleaner",
+      {
+        method: "PATCH",
+        body: JSON.stringify({ doneByCleaner: true }),
+      },
+      cookie,
+    );
+    expect(patched.status).toBe(200);
+    expect(patched.body.chore.doneByCleaner).toBe(true);
   });
 });

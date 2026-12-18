@@ -274,6 +274,8 @@ export function computeChoreStats(
 
   let bothCount = 0;
   let bothMinutes = 0;
+  let cleanerCount = 0;
+  let cleanerMinutes = 0;
   const userSoloCounts = new Map<string, number>();
   const userSoloMinutes = new Map<string, number>();
 
@@ -315,6 +317,9 @@ export function computeChoreStats(
     if (record.completedByBoth) {
       bothCount += 1;
       bothMinutes += minutes;
+    } else if (record.completedByCleaner) {
+      cleanerCount += 1;
+      cleanerMinutes += minutes;
     } else if (record.completedByUserId && userSoloCounts.has(record.completedByUserId)) {
       userSoloCounts.set(
         record.completedByUserId,
@@ -388,6 +393,25 @@ export function computeChoreStats(
         totalCompletions > 0 ? Math.round((bothCount / totalCompletions) * 100) : 0,
       minutesSharePercent:
         totalMinutes > 0 ? Math.round((bothMinutes / totalMinutes) * 100) : 0,
+    });
+  }
+
+  if (cleanerCount > 0) {
+    contributors.push({
+      key: "__cleaner__",
+      label: "Cleaner",
+      color: "#0284c7",
+      isBoth: false,
+      soloCount: cleanerCount,
+      sharedCount: 0,
+      totalAttributedCount: cleanerCount,
+      soloMinutes: cleanerMinutes,
+      sharedMinutes: 0,
+      totalAttributedMinutes: cleanerMinutes,
+      countSharePercent:
+        totalCompletions > 0 ? Math.round((cleanerCount / totalCompletions) * 100) : 0,
+      minutesSharePercent:
+        totalMinutes > 0 ? Math.round((cleanerMinutes / totalMinutes) * 100) : 0,
     });
   }
 

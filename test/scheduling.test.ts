@@ -19,6 +19,8 @@ function makeChore(overrides: Partial<Chore> & { id: string; name: string }): Ch
     lastCompletedAt: overrides.lastCompletedAt ?? null,
     lastCompletedByUserId: overrides.lastCompletedByUserId ?? null,
     lastCompletedByBoth: overrides.lastCompletedByBoth ?? false,
+    lastCompletedByCleaner: overrides.lastCompletedByCleaner ?? false,
+    doneByCleaner: overrides.doneByCleaner ?? false,
     nextDueAt: overrides.nextDueAt ?? null,
     pairedChoreIds: overrides.pairedChoreIds ?? [],
     createdAt: "2026-12-01T00:00:00.000Z",
@@ -294,5 +296,42 @@ describe("scheduling & suggestion engine", () => {
         sortDir: "desc",
       }).map((i) => i.chore.id),
     ).toEqual(["full", "alpha", "zebra"]);
+  });
+
+  it("gives neutral turn bonus for cleaner completions and filters/searches cleaner chores", () => {
+    const nowMs = Date.parse("2026-12-20T12:00:00.000Z");
+    const cleanerChore = makeChore({
+      id: "bath",
+      name: "Clean Fixtures Master Bathroom",
+      doneByCleaner: true,
+      lastCompletedAt: "2026-12-06T12:00:00.000Z",
+      nextDueAt: "2026-12-20T12:00:00.000Z",
+      lastCompletedByCleaner: true,
+    });
+    const regularChore = makeChore({
+      id: "dog-poop",
+      name: "Clean up Dog Poop",
+      doneByCleaner: false,
+    });
+
+    const chores = [cleanerChore, regularChore];
+    const choresById = new Map(chores.map((c) => [c.id, c]));
+    const evalCleaner = evaluateChoreForUser(cleanerChore, choresById, "u1", nowMs);
+
+    expect(evalCleaner.turnBonus).toBe(0.12);
+    expect(evalCleaner.partnerDidLast).toBe(false);
+
+    const evaluated = chores.map((c) => evaluateChoreForUser(c, choresById, "u1", nowMs));
+    expect(
+      filterAndSortEvaluatedChores(evaluated, { statusFilter: "cleaner", choresById }).map(
+        (i) => i.chore.id,
+      ),
+    ).toEqual(["bath"]);
+
+    expect(
+      filterAndSortEvaluatedChores(evaluated, { search: "cleaner", choresById }).map(
+        (i) => i.chore.id,
+      ),
+    ).toEqual(["bath"]);
   });
 });

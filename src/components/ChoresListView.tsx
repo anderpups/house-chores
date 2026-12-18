@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  BrushCleaning,
   CheckCircle2,
   Clock,
   Edit3,
@@ -77,6 +78,8 @@ interface ChoresListViewProps {
   onQuickUnpair: (choreId: string, targetChoreId: string) => Promise<void>;
   onDeleteChore: (chore: Chore) => Promise<void>;
   onCompleteChore: (choreId: string, attributedTo: CompletionAttribution) => Promise<void>;
+  onToggleCleaner: (chore: Chore, doneByCleaner: boolean) => Promise<void> | void;
+  onCleanerCame: () => void;
 }
 
 export function ChoresListView({
@@ -88,6 +91,8 @@ export function ChoresListView({
   onQuickUnpair,
   onDeleteChore,
   onCompleteChore,
+  onToggleCleaner,
+  onCleanerCame,
 }: ChoresListViewProps) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<ChoreStatusFilter>("all");
@@ -130,6 +135,10 @@ export function ChoresListView({
 
   const hasActiveFilters =
     search.trim().length > 0 || statusFilter !== "all" || maxDuration !== null;
+  const cleanerCount = useMemo(
+    () => chores.filter((c) => c.doneByCleaner).length,
+    [chores],
+  );
 
   async function handleComplete(choreId: string, attributedTo: CompletionAttribution) {
     setBusyId(choreId);
@@ -178,14 +187,30 @@ export function ChoresListView({
             ) : null}
           </div>
 
-          <button
-            type="button"
-            onClick={onAddChore}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white shadow-xs shrink-0 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            Add Chore
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onCleanerCame}
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-semibold bg-sky-50 text-sky-800 hover:bg-sky-100 border border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:hover:bg-sky-950 dark:border-sky-800 shrink-0 cursor-pointer"
+            >
+              <BrushCleaning className="w-4 h-4" />
+              <span>Cleaner Came</span>
+              {cleanerCount > 0 ? (
+                <span className="px-1.5 py-0.2 rounded-full text-xs bg-sky-200/70 text-sky-900 dark:bg-sky-900/80 dark:text-sky-200">
+                  {cleanerCount}
+                </span>
+              ) : null}
+            </button>
+
+            <button
+              type="button"
+              onClick={onAddChore}
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white shadow-xs shrink-0 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              Add Chore
+            </button>
+          </div>
         </div>
 
         {/* Filter Row */}
@@ -205,6 +230,10 @@ export function ChoresListView({
                 {
                   id: "paired",
                   label: `Paired (${chores.filter((c) => c.pairedChoreIds.length > 0).length})`,
+                },
+                {
+                  id: "cleaner",
+                  label: `Cleaner (${cleanerCount})`,
                 },
               ] as const
             ).map((tab) => (
@@ -334,11 +363,13 @@ export function ChoresListView({
           {filteredItems.map(({ chore, isDue }) => {
             const lastByText = !chore.lastCompletedAt
               ? "Never completed"
-              : chore.lastCompletedByBoth
-                ? "Last: Both"
-                : chore.lastCompletedByUserId
-                  ? `Last: ${usersById.get(chore.lastCompletedByUserId)?.displayName ?? "Member"}`
-                  : "Completed";
+              : chore.lastCompletedByCleaner
+                ? "Last: Cleaner"
+                : chore.lastCompletedByBoth
+                  ? "Last: Both"
+                  : chore.lastCompletedByUserId
+                    ? `Last: ${usersById.get(chore.lastCompletedByUserId)?.displayName ?? "Member"}`
+                    : "Completed";
 
             const isPickingCompleter = completingChoreId === chore.id;
             const isConfirmingDelete = confirmDeleteId === chore.id;
@@ -384,8 +415,25 @@ export function ChoresListView({
                       </p>
                     ) : null}
 
-                    {/* Pairing pills with 1-tap unpair OR add pairing */}
+                    {/* Cleaner checkbox + Pairing pills */}
                     <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      <label
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border transition cursor-pointer select-none ${
+                          chore.doneByCleaner
+                            ? "bg-sky-50 text-sky-900 border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800"
+                            : "bg-stone-50 text-stone-600 hover:bg-stone-100 border-stone-200 dark:bg-stone-800/60 dark:text-stone-400 dark:hover:bg-stone-800 dark:border-stone-700"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={chore.doneByCleaner}
+                          onChange={(e) => onToggleCleaner(chore, e.target.checked)}
+                          className="w-3.5 h-3.5 rounded border-stone-300 dark:border-stone-600 text-sky-600 focus:ring-sky-500 cursor-pointer"
+                        />
+                        <BrushCleaning className="w-3 h-3 shrink-0" />
+                        <span>Cleaner does this</span>
+                      </label>
+
                       {chore.pairedChoreIds.map((pid) => {
                         const pairedChore = choresById.get(pid);
                         if (!pairedChore) return null;
@@ -488,6 +536,15 @@ export function ChoresListView({
                         className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white cursor-pointer"
                       >
                         Both of us
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === chore.id}
+                        onClick={() => handleComplete(chore.id, { mode: "cleaner" })}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-sky-700 hover:bg-sky-800 dark:bg-sky-600 dark:hover:bg-sky-500 text-white cursor-pointer"
+                      >
+                        <BrushCleaning className="w-3.5 h-3.5" />
+                        Cleaner
                       </button>
                       <button
                         type="button"

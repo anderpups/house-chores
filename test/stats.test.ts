@@ -33,6 +33,8 @@ function makeChore(overrides: Partial<Chore> & { id: string; name: string }): Ch
     lastCompletedAt: overrides.lastCompletedAt ?? null,
     lastCompletedByUserId: overrides.lastCompletedByUserId ?? null,
     lastCompletedByBoth: overrides.lastCompletedByBoth ?? false,
+    lastCompletedByCleaner: overrides.lastCompletedByCleaner ?? false,
+    doneByCleaner: overrides.doneByCleaner ?? false,
     nextDueAt: overrides.nextDueAt ?? null,
     pairedChoreIds: overrides.pairedChoreIds ?? [],
     createdAt: "2026-01-01T00:00:00.000Z",
@@ -86,6 +88,7 @@ describe("household chore stats engine", () => {
         completedByUserId: "u1",
         completedByUserName: "Alex",
         completedByBoth: false,
+        completedByCleaner: false,
         completedAt: "2026-12-07T12:00:00.000Z",
         canUndo: true,
       },
@@ -98,6 +101,7 @@ describe("household chore stats engine", () => {
         completedByUserId: "u1",
         completedByUserName: "Alex",
         completedByBoth: false,
+        completedByCleaner: false,
         completedAt: "2026-12-06T12:00:00.000Z",
         canUndo: false,
       },
@@ -110,6 +114,7 @@ describe("household chore stats engine", () => {
         completedByUserId: "u2",
         completedByUserName: "Sam",
         completedByBoth: false,
+        completedByCleaner: false,
         completedAt: "2026-12-05T14:00:00.000Z",
         canUndo: true,
       },
@@ -122,6 +127,7 @@ describe("household chore stats engine", () => {
         completedByUserId: null,
         completedByUserName: null,
         completedByBoth: true,
+        completedByCleaner: false,
         completedAt: "2026-10-01T15:00:00.000Z", // older than 30d
         canUndo: true,
       },
@@ -160,5 +166,56 @@ describe("household chore stats engine", () => {
     expect(last7d.totalCompletions).toBe(3);
     expect(last7d.totalMinutes).toBe(120);
     expect(last7d.buckets).toHaveLength(7);
+  });
+
+  it("tracks cleaner completions under a dedicated Cleaner contributor without skewing household members", () => {
+    const nowMs = Date.parse("2026-12-10T18:00:00.000Z");
+    const chores: Chore[] = [
+      makeChore({ id: "bath", name: "Clean Bathroom", durationMinutes: 30, doneByCleaner: true }),
+      makeChore({ id: "vac", name: "Vacuum Great Room", durationMinutes: 45, doneByCleaner: true }),
+    ];
+
+    const completions: CompletionRecord[] = [
+      {
+        id: "c1",
+        choreId: "bath",
+        choreName: "Clean Bathroom",
+        choreDurationMinutes: 30,
+        choreIsFullDay: false,
+        completedByUserId: "u1",
+        completedByUserName: "Alex",
+        completedByBoth: false,
+        completedByCleaner: false,
+        completedAt: "2026-12-08T12:00:00.000Z",
+        canUndo: false,
+      },
+      {
+        id: "c2",
+        choreId: "vac",
+        choreName: "Vacuum Great Room",
+        choreDurationMinutes: 45,
+        choreIsFullDay: false,
+        completedByUserId: null,
+        completedByUserName: null,
+        completedByBoth: false,
+        completedByCleaner: true,
+        completedAt: "2026-12-10T12:00:00.000Z",
+        canUndo: true,
+      },
+    ];
+
+    const stats = computeChoreStats(completions, chores, USERS, "all", nowMs);
+    const cleaner = stats.contributors.find((c) => c.key === "__cleaner__");
+    const former = stats.contributors.find((c) => c.key === "__other__");
+    const alex = stats.contributors.find((c) => c.key === "u1")!;
+
+    expect(cleaner).toBeDefined();
+    expect(cleaner!.label).toBe("Cleaner");
+    expect(cleaner!.soloCount).toBe(1);
+    expect(cleaner!.soloMinutes).toBe(45);
+    expect(cleaner!.sharedCount).toBe(0);
+    expect(former).toBeUndefined();
+    expect(alex.soloCount).toBe(1);
+    expect(alex.sharedCount).toBe(0);
   });
 });

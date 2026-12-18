@@ -107,6 +107,19 @@ export const api = {
     );
   },
 
+  setChoreCleanerStatus(
+    id: string,
+    doneByCleaner: boolean,
+  ): Promise<{ chore: Chore; chores: Chore[] }> {
+    return apiRequest<{ chore: Chore; chores: Chore[] }>(
+      `/api/chores/${encodeURIComponent(id)}/cleaner`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ doneByCleaner }),
+      },
+    );
+  },
+
   quickPairChore(choreId: string, targetChoreId: string): Promise<{ chores: Chore[] }> {
     return apiRequest<{ chores: Chore[] }>(
       `/api/chores/${encodeURIComponent(choreId)}/pairings`,
@@ -152,5 +165,12 @@ export const api = {
         method: "POST",
       },
     );
+  },
+
+  undoCompletionsBatch(completionIds: string[]): Promise<{ chores: Chore[] }> {
+    return apiRequest<{ chores: Chore[] }>("/api/completions/undo", {
+      method: "POST",
+      body: JSON.stringify({ completionIds }),
+    });
   },
 };

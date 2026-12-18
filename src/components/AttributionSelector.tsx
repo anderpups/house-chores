@@ -1,3 +1,4 @@
+import { BrushCleaning } from "lucide-react";
 import type { CompletionAttribution, HouseholdUser } from "../shared/types";
 
 interface AttributionSelectorProps {
@@ -63,6 +64,21 @@ export function AttributionSelector({
         }`}
       >
         <span>Both of us</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => onChange({ mode: "cleaner" })}
+        className={`inline-flex items-center gap-1.5 rounded-xl font-medium transition cursor-pointer ${
+          compact ? "px-2.5 py-1 text-xs" : "px-3 py-1.5 text-sm"
+        } ${
+          value.mode === "cleaner"
+            ? "bg-sky-700 text-white dark:bg-sky-600 dark:text-white shadow-xs"
+            : "bg-stone-100 text-stone-700 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700"
+        }`}
+      >
+        <BrushCleaning className="w-3.5 h-3.5 shrink-0" />
+        <span>Cleaner</span>
       </button>
     </div>
   );
