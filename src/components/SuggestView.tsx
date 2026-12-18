@@ -160,22 +160,20 @@ export function SuggestView({
 
   return (
     <div className="space-y-5">
-      {/* Mobile Cleaner Came Quick Action */}
-      <div className="sm:hidden">
-        <button
-          type="button"
-          onClick={onCleanerCame}
-          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl text-sm font-semibold bg-sky-50 text-sky-900 hover:bg-sky-100 border border-sky-200 dark:bg-sky-950/60 dark:text-sky-200 dark:hover:bg-sky-950 dark:border-sky-800 shadow-2xs cursor-pointer"
-        >
-          <BrushCleaning className="w-4 h-4 text-sky-700 dark:text-sky-400" />
-          <span>Cleaner Came</span>
-          {cleanerChoresCount > 0 ? (
-            <span className="px-2 py-0.5 rounded-full text-xs bg-sky-200/70 text-sky-900 dark:bg-sky-900/80 dark:text-sky-200">
-              {cleanerChoresCount} {cleanerChoresCount === 1 ? "chore" : "chores"}
-            </span>
-          ) : null}
-        </button>
-      </div>
+      {/* Cleaner Came Quick Action */}
+      <button
+        type="button"
+        onClick={onCleanerCame}
+        className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl text-sm font-semibold bg-sky-50 text-sky-900 hover:bg-sky-100 border border-sky-200 dark:bg-sky-950/60 dark:text-sky-200 dark:hover:bg-sky-950 dark:border-sky-800 shadow-2xs cursor-pointer"
+      >
+        <BrushCleaning className="w-4 h-4 text-sky-700 dark:text-sky-400" />
+        <span>Cleaner Came</span>
+        {cleanerChoresCount > 0 ? (
+          <span className="px-2 py-0.5 rounded-full text-xs bg-sky-200/70 text-sky-900 dark:bg-sky-900/80 dark:text-sky-200">
+            {cleanerChoresCount} {cleanerChoresCount === 1 ? "chore" : "chores"}
+          </span>
+        ) : null}
+      </button>
 
       {/* Duration Filter Card */}
       <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 shadow-xs p-4 sm:p-5 space-y-3">

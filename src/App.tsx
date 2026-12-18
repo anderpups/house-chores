@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  BrushCleaning,
   Download,
   History,
   Home,
@@ -287,21 +286,6 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowCleanerModal(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-sky-50 text-sky-800 hover:bg-sky-100 border border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:hover:bg-sky-950 dark:border-sky-800 cursor-pointer"
-              title="Mark cleaner chores as done"
-            >
-              <BrushCleaning className="w-4 h-4" />
-              <span className="hidden sm:inline">Cleaner Came</span>
-              {cleanerChores.length > 0 ? (
-                <span className="px-1.5 py-0.2 rounded-full text-[11px] bg-sky-200/70 text-sky-900 dark:bg-sky-900/80 dark:text-sky-200">
-                  {cleanerChores.length}
-                </span>
-              ) : null}
-            </button>
-
             <button
               type="button"
               onClick={() => setEditorState({ mode: "create" })}
