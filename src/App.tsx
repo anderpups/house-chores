@@ -393,8 +393,6 @@ export default function App() {
             chores={data.chores}
             users={data.users}
             currentUser={currentUser}
-            cleanerChoresCount={cleanerChores.length}
-            onCleanerCame={() => setShowCleanerModal(true)}
             onCompleteChores={handleCompleteChores}
             onEditChore={(chore, focusPairings) =>
               setEditorState({ mode: "edit", chore, focusPairings })

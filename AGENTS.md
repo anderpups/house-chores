@@ -89,7 +89,7 @@ The application deploys as a **single Cloudflare Worker** (`wrangler.jsonc`) tha
 │   │   └── usePwaInstall.ts            # `beforeinstallprompt` / standalone PWA detection
 │   └── components/
 │       ├── LoginScreen.tsx             # Shared credential sign-in & 503 setup/connection error screens
-│       ├── SuggestView.tsx             # Time-budget suggestion hero card, paired add-ons, Cleaner Came button
+│       ├── SuggestView.tsx             # Time-budget suggestion hero card and paired add-ons
 │       ├── ChoresListView.tsx          # Search/filter/sort list, 1-click Cleaner checkbox, quick check-off & delete
 │       ├── ChoreEditorModal.tsx        # Create/Edit chore, cleaner toggle, pairings manager, history override, delete
 │       ├── CleanerVisitModal.tsx       # Bulk cleaner visit confirmation, per-visit unchecking, date picker
